@@ -240,12 +240,12 @@ class UI(ttk.Frame):
         for i in range(7):
             transport.columnconfigure(i, weight=1)
 
-        ttk.Button(transport, text="Open", command=self.on_open).grid(row=0, column=0, padx=2, pady=4)
-        ttk.Button(transport, text="Play", command=self.on_play).grid(row=0, column=1, padx=2)
-        ttk.Button(transport, text="Pause", command=self.on_pause).grid(row=0, column=2, padx=2)
-        ttk.Button(transport, text="Stop", command=self.on_stop).grid(row=0, column=3, padx=2)
-        ttk.Button(transport, text="<<", command=self.on_step_back).grid(row=0, column=4, padx=2)
-        ttk.Button(transport, text=">>", command=self.on_step_forward).grid(row=0, column=5, padx=2)
+        ttk.Button(transport, text="Open 🎬", command=self.on_open).grid(row=0, column=0, padx=2, pady=4)
+        ttk.Button(transport, text="Play ▶️", command=self.on_play).grid(row=0, column=1, padx=2)
+        ttk.Button(transport, text="Pause ⏸️ ", command=self.on_pause).grid(row=0, column=2, padx=2)
+        ttk.Button(transport, text="Stop ⏹️ ", command=self.on_stop).grid(row=0, column=3, padx=2)
+        ttk.Button(transport, text="⏪", command=self.on_step_back).grid(row=0, column=4, padx=2)
+        ttk.Button(transport, text="⏩", command=self.on_step_forward).grid(row=0, column=5, padx=2)
         self.status = ttk.Label(transport, text="No video")
         self.status.grid(row=1, column=0, columnspan=6, sticky="ew", padx=2)
 
