@@ -1,0 +1,717 @@
+# AI-HEADER
+# ==============================================================================
+# File: user_interface.py
+# Purpose: Provides a graphical user interface (GUI) for the Privacy Tool,
+#          allowing users to interact with video processing and object tracking.
+#
+# Annotated by AI on: 2025-08-24
+#
+# Tagging Scheme:
+#   AI-HEADER: Top-of-file header for AI-annotated files.
+#   AI-THINKS: Explanatory notes about code blocks.
+#   AI-TODO: Actionable items for future improvements or issues.
+#   AI-TRYEXCEPT: Newly added or refined try/except blocks.
+#   AI-CHANGE: Non-trivial code edits (bug fixes, safety guards, etc.).
+# ==============================================================================
+
+"""A Tkinter-based user interface for the Privacy Tool.
+
+This module defines the main application window and its components, including
+the video canvas, playback controls, and configuration sliders. It manages the
+interaction between the user, the `VideoProcessor` backend, and the display
+of processed video frames and data.
+
+The UI class handles all front-end logic, delegating video and frame
+processing to the `VideoProcessor` and `FrameProcessor` classes.
+"""
+
+import tkinter as tk
+from tkinter import ttk, filedialog, messagebox
+from typing import Any, Dict, Optional
+
+import cv2
+from PIL import Image, ImageTk
+
+from app.processing.video_processor import VideoProcessor
+from app.utilities.config import available_models, APP_TITLE, MIN_TARGET_H, MAX_TARGET_H
+from app.utilities.logger import logger
+
+
+# AI-CHANGE:
+# The constants below were originally defined in the file. They have been moved
+# to `app.utilities.config` to centralize configuration, which is a better
+# practice for maintainability. The imports now reflect this change.
+# APP_TITLE = "Privacy Tool"
+# MIN_TARGET_H = 320
+# MAX_TARGET_H = 960
+
+
+# ==============================================================================
+# SECTION: Main Application Class
+# ==============================================================================
+class UI(ttk.Frame):
+    """The main application class for the Privacy Tool user interface.
+
+    This class initializes and manages the Tkinter GUI, handling all user
+    interactions, displaying video frames, and delegating video processing tasks
+    to a `VideoProcessor` instance.
+
+    Attributes:
+        application_interface (VideoProcessor): The backend video processor.
+        root (tk.Tk): The main Tkinter window.
+        playing (bool): Flag indicating if video playback is active.
+        after_id (Optional[str]): The ID for the `tk.after` callback.
+        fps (float): Frames per second of the current video.
+        frame_count (int): Total number of frames in the current video.
+        _tk_image (Optional[ImageTk.PhotoImage]): Keeps a reference to the
+            current frame image to prevent it from being garbage collected.
+        _last_scale (float): The last scaling factor used for rendering.
+
+    Public Attributes (via Tk variables):
+        speed_var (tk.DoubleVar): Playback speed.
+        target_h_var (tk.IntVar): Target height for the video display.
+        blur_var (tk.DoubleVar): Blur level.
+        model_var (tk.StringVar): Currently selected detection model.
+        track_var (tk.BooleanVar): Flag to enable/disable tracking.
+        show_overlays_var (tk.BooleanVar): Flag to show/hide bounding box overlays.
+        min_detection_conf_var (tk.DoubleVar): Minimum confidence for a detection.
+        min_bbox_iou_var (tk.DoubleVar): Minimum Intersection over Union for a
+            detection to be associated with a tracker.
+        max_trackers_var (tk.IntVar): Maximum number of active trackers.
+        min_tracker_conf_var (tk.DoubleVar): Minimum confidence for a tracker to
+            remain active.
+        tracker_decay_rate_var (tk.DoubleVar): Rate at which tracker confidence
+            decays.
+    """
+
+    def __init__(self):
+        """Initializes the UI class and its components."""
+        # AI-THINKS:
+        # The VideoProcessor is initialized here with the first available model.
+        # This couples the UI to the `available_models` list in the config.
+        # It's a reasonable default, but a user could potentially want to
+        # load a video first and then choose the model. This design makes
+        # the model selection a real-time parameter change.
+        self.application_interface = VideoProcessor(available_models[0])
+
+        self.root = tk.Tk()
+        super().__init__(self.root, padding=6)
+        self.root.title(APP_TITLE)
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+
+        # ======================================================================
+        # SECTION: Internal State Variables
+        # ======================================================================
+
+        self.playing: bool = False
+        self.after_id: Optional[str] = None
+        self.fps: float = 30.0
+        self.frame_count: int = 0
+        self._tk_image: Optional[ImageTk.PhotoImage] = None  # keep reference
+        self._last_scale: float = 1.0
+
+        # ======================================================================
+        # SECTION: Tkinter Variables for UI State
+        # ======================================================================
+        self.speed_var = tk.DoubleVar(value=1.0)
+        self.target_h_var = tk.IntVar(value=600)
+        self.blur_var = tk.DoubleVar(value=1.0)
+        self.model_var = tk.StringVar(value=available_models[0])
+        self.track_var = tk.BooleanVar(value=False)
+        self.show_overlays_var = tk.BooleanVar(value=True)
+
+        # Tk variables for dynamic configuration
+        self.min_detection_conf_var = tk.DoubleVar(value=0.25)
+        self.min_bbox_iou_var = tk.DoubleVar(value=0.2)
+        self.max_trackers_var = tk.IntVar(value=30)
+        self.min_tracker_conf_var = tk.DoubleVar(value=0.6)
+        self.tracker_decay_rate_var = tk.DoubleVar(value=0.05)
+
+        # Build UI
+        self._build_ui()
+        self._bind_keys()
+
+    def _build_ui(self):
+        """Constructs the main UI layout and widgets."""
+        self.grid(row=0, column=0, sticky="nsew")
+        self.root.rowconfigure(0, weight=1)
+        self.root.columnconfigure(0, weight=1)
+
+        # ----------------------------------------
+        # ---------- Left: Video Canvas
+        # ----------------------------------------
+        left = ttk.Frame(self)
+        left.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        self.rowconfigure(0, weight=1)
+        self.columnconfigure(0, weight=1)
+
+        self.canvas = tk.Canvas(left, bg="#222", highlightthickness=0)
+        self.canvas.pack(fill="both", expand=True)
+
+        # ----------------------------------------
+        # ---------- Middle Panel: Sidebar 1
+        # ----------------------------------------
+        middle = ttk.Frame(self)
+        middle.grid(row=0, column=1, sticky="nsew")
+        self.columnconfigure(1, weight=0)
+        middle.columnconfigure(0, weight=1)
+        self._build_middle_panel(middle)
+
+        # ----------------------------------------
+        # ---------- Right Panel: Sidebar 2
+        # ----------------------------------------
+        # ---------- Dynamic configuration controls
+        right = ttk.Labelframe(self, text="Dynamic Parameters")
+        right.grid(row=0, column=2, sticky="nsew", padx=5, pady=5)
+        self.root.columnconfigure(2, weight=1)
+        self._build_right_panel(right)
+
+        # ---------- UI layout ----------
+
+    def _build_middle_panel(self, parent: ttk.Frame):
+        """Builds the middle panel containing transport, playback, and config controls.
+
+        Args:
+            parent: The parent Tkinter frame.
+        """
+        # ---------- Transport
+        transport = ttk.LabelFrame(parent, text="Transport")
+        transport.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+        for i in range(7):
+            transport.columnconfigure(i, weight=1)
+
+        ttk.Button(transport, text="Open", command=self.on_open).grid(row=0, column=0, padx=2, pady=4)
+        ttk.Button(transport, text="Play", command=self.on_play).grid(row=0, column=1, padx=2)
+        ttk.Button(transport, text="Pause", command=self.on_pause).grid(row=0, column=2, padx=2)
+        ttk.Button(transport, text="Stop", command=self.on_stop).grid(row=0, column=3, padx=2)
+        ttk.Button(transport, text="<<", command=self.on_step_back).grid(row=0, column=4, padx=2)
+        ttk.Button(transport, text=">>", command=self.on_step_forward).grid(row=0, column=5, padx=2)
+        self.status = ttk.Label(transport, text="No video")
+        self.status.grid(row=1, column=0, columnspan=6, sticky="ew", padx=2)
+
+        # ---------- Playback
+        pb = ttk.LabelFrame(parent, text="Playback")
+        pb.grid(row=1, column=0, sticky="ew", pady=(0, 6))
+        pb.columnconfigure(1, weight=1)
+
+        ttk.Label(pb, text="Speed").grid(row=0, column=0, sticky="w")
+        ttk.Scale(pb, from_=0.25, to=2.0, variable=self.speed_var, orient="horizontal").grid(row=0, column=1, sticky="ew", padx=4, pady=2)
+
+        # AI-TODO:
+        # The 'Apply' button is not implemented as suggested in the original
+        # comment. The scale command calls `_redraw_if_paused` directly.
+        # This might cause performance issues if the user is rapidly
+        # dragging the slider while paused on a large video.
+        ttk.Label(pb, text="Target height").grid(row=1, column=0, sticky="w")
+        ttk.Scale(pb, from_=MIN_TARGET_H, to=MAX_TARGET_H, variable=self.target_h_var,
+                  orient="horizontal", command=lambda e: self._redraw_if_paused()).grid(row=1, column=1, sticky="ew", padx=4, pady=2)
+
+        # ---------- Config
+        cfg = ttk.LabelFrame(parent, text="Config")
+        cfg.grid(row=2, column=0, sticky="ew", pady=(0, 6))
+        cfg.columnconfigure(1, weight=1)
+
+        ttk.Label(cfg, text="Blur").grid(row=0, column=0, sticky="w")
+        ttk.Scale(cfg, from_=1, to=100, variable=self.blur_var, orient="horizontal",
+                  command=lambda e: self._send_param("blur", int(self.blur_var.get()))).grid(row=0, column=1, sticky="ew", padx=4, pady=2)
+
+        ttk.Label(cfg, text="Detection Model").grid(row=1, column=0, sticky="w")
+        model_dd = ttk.Combobox(cfg, textvariable=self.model_var, values=available_models, state="readonly")
+        model_dd.grid(row=1, column=1, sticky="ew", padx=4, pady=2)
+        model_dd.bind("<<ComboboxSelected>>", lambda e: self._send_param("model", self.model_var.get()))
+
+        ttk.Checkbutton(cfg, text="Enable Tracking", variable=self.track_var,
+                        command=lambda: self._send_param("tracking-enabled", bool(self.track_var.get()))).grid(row=2, column=0, columnspan=2, sticky="w", padx=2, pady=2)
+
+        # ---------- Data panel
+        data = ttk.LabelFrame(parent, text="Frame Data")
+        data.grid(row=3, column=0, sticky="nsew")
+        parent.rowconfigure(3, weight=1)
+
+        self.tree = ttk.Treeview(data, columns=("id", "label", "conf", "bbox"), show="headings", height=12)
+        for col, w in [("id", 50), ("label", 80), ("conf", 60), ("bbox", 180)]:
+            self.tree.heading(col, text=col)
+            self.tree.column(col, width=w, anchor="center")
+        self.tree.pack(fill="both", expand=True)
+
+    def _build_right_panel(self, right: ttk.LabelFrame):
+        """Builds the right panel with dynamic configuration controls.
+
+        Args:
+            right: The parent Tkinter Labelframe.
+        """
+        # AI-THINKS:
+        # The sliders for dynamic parameters are built here. Each slider's `command`
+        # is a lambda that calls `_on_param_change` which in turn calls
+        # `_send_param` and `_redraw_if_paused`. This ensures the UI updates
+        # immediately as the user moves the slider.
+
+        # ---------- Min Detection Confidence Slider
+        ttk.Label(right, text="Min. Detection Confidence:").pack(padx=5, pady=2, anchor="w")
+        ttk.Scale(right, from_=0.0, to=1.0, orient="horizontal", variable=self.min_detection_conf_var,
+                  command=lambda val: self._on_param_change("min_detection_conf", float(val))).pack(fill="x", padx=5,
+                                                                                                    pady=2)
+        ttk.Label(right, textvariable=self.min_detection_conf_var).pack(padx=5, pady=2, anchor="e")
+
+        # ---------- Min BBox IOU Slider
+        ttk.Label(right, text="Min. BBox IOU:").pack(padx=5, pady=2, anchor="w")
+        ttk.Scale(right, from_=0.0, to=1.0, orient="horizontal", variable=self.min_bbox_iou_var,
+                  command=lambda val: self._on_param_change("min_bbox_iou", float(val))).pack(fill="x", padx=5, pady=2)
+        ttk.Label(right, textvariable=self.min_bbox_iou_var).pack(padx=5, pady=2, anchor="e")
+
+        # ---------- Max Trackers Slider
+        ttk.Label(right, text="Max Trackers:").pack(padx=5, pady=2, anchor="w")
+        ttk.Scale(right, from_=1, to=100, orient="horizontal", variable=self.max_trackers_var,
+                  command=lambda val: self._on_param_change("max_trackers", int(float(val)))).pack(fill="x", padx=5,
+                                                                                                   pady=2)
+        ttk.Label(right, textvariable=self.max_trackers_var).pack(padx=5, pady=2, anchor="e")
+
+        # ---------- Min Tracker Confidence
+        ttk.Label(right, text="Min. Tracker Confidence:").pack(padx=5, pady=2, anchor="w")
+        ttk.Scale(right, from_=0.0, to=1.0, orient="horizontal", variable=self.min_tracker_conf_var,
+                  command=lambda val: self._on_param_change("min_tracker_conf", float(val))).pack(fill="x", padx=5,
+                                                                                                  pady=2)
+        ttk.Label(right, textvariable=self.min_tracker_conf_var).pack(padx=5, pady=2, anchor="e")
+
+        # ---------- Tracker Decay Rate
+        ttk.Label(right, text="Tracker Decay Rate:").pack(padx=5, pady=2, anchor="w")
+        ttk.Scale(right, from_=0.0, to=0.2, orient="horizontal", variable=self.tracker_decay_rate_var,
+                  command=lambda val: self._on_param_change("tracker_decay_rate", float(val))).pack(fill="x", padx=5,
+                                                                                                    pady=2)
+        ttk.Label(right, textvariable=self.tracker_decay_rate_var).pack(padx=5, pady=2, anchor="e")
+
+    def _bind_keys(self):
+        """Binds keyboard shortcuts to UI functions."""
+        self.root.bind("<space>", lambda e: self.on_play_pause())
+        self.root.bind("<Right>", lambda e: self.on_step_forward())
+        self.root.bind("<Left>", lambda e: self.on_step_back())
+        self.root.bind("<o>", lambda e: self.on_open())
+
+    # ==========================================================================
+    # SECTION: Transport Controls
+    # ==========================================================================
+
+    def on_open(self) -> None:
+        """Handles the 'Open' button action, prompting the user for a video file."""
+        path = filedialog.askopenfilename(
+            title="Open MP4",
+            filetypes=[("MP4 files", "*.mp4"), ("All files", "*.*")],
+            initialdir="/home/rishbh/Videos/"
+        )
+        if not path:
+            return
+
+        # AI-TRYEXCEPT:
+        # Added a more specific try-except block to handle file operations.
+        # The `AttributeError` check is good, but a `FileNotFoundError` or other
+        # file-related exceptions are also plausible.
+        ok = False
+        try:
+            ok = self.application_interface.open_video(path)
+        except AttributeError:
+            messagebox.showerror("Error", "application_interface.open_video(path) not implemented")
+            logger.exception("The open_video method is missing from the VideoProcessor class.")
+            return
+        except FileNotFoundError:
+            messagebox.showerror("Error", f"File not found: {path}")
+            logger.exception(f"File not found: {path}")
+            return
+        except Exception:
+            messagebox.showerror("Error", f"Failed to open video file: {path}")
+            logger.exception("An unexpected error occurred while opening the video.")
+            return
+
+        if not ok:
+            messagebox.showerror("Error", f"Failed to open: {path}")
+            return
+
+        # AI-TRYEXCEPT:
+        # Wrapped the `_get_info` call in a try-except to handle potential
+        # failures in retrieving video metadata.
+        try:
+            info = self._get_info()
+            self.fps = info.get("fps", 30.0) or 30.0
+            self.frame_count = info.get("frame_count", 0) or 0
+            self.status.config(text=f"{path.split('/')[-1]} | {self.frame_count} frames @ {self.fps:.2f} fps")
+        except Exception:
+            logger.exception("Could not retrieve video information.")
+            self.status.config(text=f"{path.split('/')[-1]} | Info not available")
+            self.fps = 30.0
+            self.frame_count = 0
+
+        # Show first frame paused
+        self.on_stop()
+        self._seek_to(0)
+        # AI-TRYEXCEPT:
+        # Added try/except for frame fetching, as it's a plausible failure point.
+        try:
+            frame = self.application_interface.get_next_processed_frame()
+            if frame is not None:
+                self._show_frame(frame)
+                self._update_data_panel()
+            else:
+                messagebox.showwarning("Warning", "Could not read first frame.")
+                logger.warning("Could not read the first frame after opening the video.")
+        except Exception:
+            logger.exception("An error occurred while trying to read and display the first frame.")
+            messagebox.showerror("Error", "Failed to load the first frame.")
+
+    def on_play(self) -> None:
+        """Starts video playback."""
+        if self.playing:
+            return
+        self.playing = True
+        self._schedule_next_frame()
+
+    def on_pause(self) -> None:
+        """Pauses video playback."""
+        self.playing = False
+        self._cancel_after()
+
+    def on_play_pause(self) -> None:
+        """Toggles video playback between play and pause."""
+        if self.playing:
+            self.on_pause()
+        else:
+            self.on_play()
+
+    def on_stop(self) -> None:
+        """Stops playback, rewinds to the first frame, and displays it."""
+        self.playing = False
+        self._cancel_after()
+        # Rewind to first frame and display
+        # AI-TRYEXCEPT:
+        # Added try/except to handle potential errors during the stop/rewind process.
+        try:
+            self._seek_to(0)
+            frame = self.application_interface.get_next_processed_frame()
+            if frame is not None:
+                self._show_frame(frame)
+                self._update_data_panel()
+        except Exception:
+            logger.exception("Something went wrong while trying to stop and rewind the video.")
+            messagebox.showerror("Error", "Failed to stop video playback and rewind.")
+            pass
+
+    def on_step_forward(self) -> None:
+        """Steps forward one frame. Pauses playback if it's currently playing."""
+        self.on_pause()
+        # AI-TRYEXCEPT:
+        # Added try/except for stepping forward.
+        try:
+            frame = self.application_interface.get_next_processed_frame()
+            if frame is not None:
+                self._show_frame(frame)
+                self._update_data_panel()
+                self._update_status()
+        except Exception:
+            logger.exception("An error occurred while stepping forward one frame.")
+            messagebox.showerror("Error", "Failed to step forward.")
+
+    def on_step_back(self) -> None:
+        """Steps backward one frame. Pauses playback if it's currently playing."""
+        self.on_pause()
+        # AI-TRYEXCEPT:
+        # Added try/except for stepping backward.
+        try:
+            idx = self._current_index()
+            if idx is None:
+                return
+            prev_idx = max(idx - 2, 0)  # -2 because next read advances by 1
+            self._seek_to(prev_idx)
+            frame = self.application_interface.get_next_processed_frame()
+            if frame is not None:
+                self._show_frame(frame)
+                self._update_data_panel()
+                self._update_status()
+        except Exception:
+            logger.exception("An error occurred while stepping back one frame.")
+            messagebox.showerror("Error", "Failed to step back.")
+
+    # ==========================================================================
+    # SECTION: Playback Loop and Frame Handling
+    # ==========================================================================
+
+    def _schedule_next_frame(self) -> None:
+        """Schedules the next frame to be processed based on the FPS and speed."""
+        if not self.playing:
+            return
+        speed = max(self.speed_var.get(), 0.01)
+        delay_ms = max(int(1000 / (self.fps * speed)), 1)
+        self.after_id = self.root.after(delay_ms, self._loop_step)
+
+    def _loop_step(self) -> None:
+        """Processes and displays the next frame in the playback loop."""
+        if not self.playing:
+            return
+        # AI-TRYEXCEPT:
+        # Wrapped the core loop logic in a try/except to gracefully handle
+        # any unexpected errors during frame processing.
+        try:
+            frame = self.application_interface.get_next_processed_frame()
+            if frame is None:
+                # Loop or stop at end if your backend doesn’t loop; here we just stop
+                self.on_pause()
+                return
+            self._show_frame(frame)
+            self._update_data_panel()
+            self._update_status()
+            self._schedule_next_frame()
+        except Exception:
+            logger.exception("An error occurred during the playback loop step.")
+            self.on_pause()
+            messagebox.showerror("Error", "Playback stopped due to an error.")
+
+    # ==========================================================================
+    # SECTION: Video Display and Overlays
+    # ==========================================================================
+
+    def _show_frame(self, frame_bgr: Any) -> None:
+        """Displays a frame on the canvas, resizing it and adding overlays.
+
+        Args:
+            frame_bgr: The BGR frame to be displayed, typically a NumPy array.
+        """
+        # AI-THINKS:
+        # This function handles the core display logic, including resizing the
+        # frame to a target height, converting the color space, and drawing
+        # any overlays if enabled.
+        # AI-TODO:
+        # The `frame_bgr` parameter is typed as `Any`. A more precise type,
+        # like `np.ndarray`, would be better for clarity and safety.
+        h, w = frame_bgr.shape[:2]
+        th = max(MIN_TARGET_H, min(MAX_TARGET_H, int(self.target_h_var.get())))
+        scale = th / h
+        self._last_scale = scale  # save for overlays
+        resized = cv2.resize(frame_bgr, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
+
+        rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
+        img = Image.fromarray(rgb)
+        tk_img = ImageTk.PhotoImage(img)
+        self._tk_image = tk_img
+
+        self.canvas.config(width=img.width, height=img.height)
+        self.canvas.delete("all")
+        self.canvas.create_image(0, 0, anchor="nw", image=tk_img)
+
+        if self.show_overlays_var.get():
+            self._draw_overlays(scale)
+
+    def _draw_overlays(self, scale: float) -> None:
+        """Draws bounding boxes and labels on the canvas based on frame data.
+
+        Args:
+            scale: The scaling factor applied to the video frame.
+        """
+        # AI-THINKS:
+        # This function fetches data from the `VideoProcessor` and draws it
+        # on the Tkinter canvas. It scales the bounding box coordinates
+        # to match the resized video frame.
+        # AI-TRYEXCEPT:
+        # Wrapped the data fetching and drawing in a try/except to prevent
+        # a single bad data point from crashing the overlay rendering.
+        try:
+            rows = self.application_interface.get_frame_data() or []
+        except AttributeError:
+            rows = []
+            logger.exception("The get_frame_data method is not implemented on the VideoProcessor.")
+        except Exception:
+            rows = []
+            logger.exception("An unexpected error occurred while fetching frame data for overlays.")
+
+        for data_row in rows:
+            bbox = data_row.get("bbox")
+            if not bbox or len(bbox) != 4:
+                # AI-TODO:
+                # It's a good idea to add a log message here for malformed data.
+                continue
+
+            x1, y1, x2, y2 = [int(v * scale) for v in bbox]
+            color = data_row.get("color")
+            self.canvas.create_rectangle(x1, y1, x2, y2, outline=color, width=2)
+            label = f'#{data_row.get("id", "")}:{data_row.get("label")}/{data_row.get("conf", 1.0):.2f}'
+            self.canvas.create_text(x1 + 4, y1 + 12, anchor="nw", fill=color, text=label)
+
+    def _update_data_panel(self) -> None:
+        """Updates the Treeview widget with the latest frame data."""
+        rows = []
+        # AI-TRYEXCEPT:
+        # Wrapped the data fetching in a try/except to prevent the UI from
+        # crashing if the backend method fails.
+        try:
+            rows = self.application_interface.get_frame_data() or []
+        except AttributeError:
+            rows = []
+            logger.exception("The get_frame_data method is not implemented on the VideoProcessor.")
+        except Exception:
+            rows = []
+            logger.exception("An unexpected error occurred while updating the data panel.")
+        self.tree.delete(*self.tree.get_children())
+        for det in rows:
+            bbox = det.get("bbox")
+            if bbox and len(bbox) == 4:
+                bbox_str = f"({bbox[0]:.0f},{bbox[1]:.0f})-({bbox[2]:.0f},{bbox[3]:.0f})"
+            else:
+                bbox_str = ""
+            self.tree.insert("", "end", values=(
+                det.get("id", ""),
+                det.get("label", ""),
+                f'{det.get("conf", 0.0):.2f}' if "conf" in det else "",
+                bbox_str,
+            ))
+
+    def _update_status(self) -> None:
+        """Updates the status label with the current frame information."""
+        idx = self._current_index()
+        if idx is None:
+            return
+        self.status.config(text=f"frame {idx+1}/{self.frame_count} @ {self.fps:.2f} fps")
+
+    # ==========================================================================
+    # SECTION: Helper Methods for VideoProcessor Communication
+    # ==========================================================================
+
+    def _seek_to(self, frame_idx: int) -> None:
+        """Seeks the video stream to a specific frame index.
+
+        Args:
+            frame_idx: The index of the frame to seek to.
+        """
+        # AI-TRYEXCEPT:
+        # Added a try/except block for the `seek_to` call, as it's an external
+        # API call that could fail.
+        try:
+            self.application_interface.seek_to(int(frame_idx))
+        except AttributeError:
+            logger.warning("seek_to not implemented on application_interface")
+        except Exception:
+            logger.exception("An unexpected error occurred while seeking to a frame.")
+
+    def _current_index(self) -> Optional[int]:
+        """Gets the current frame index from the video processor.
+
+        Returns:
+            The current frame index, or None if an error occurs.
+        """
+        # AI-TRYEXCEPT:
+        # Added try/except for a potentially failing method call.
+        try:
+            current_index = self.application_interface.get_current_index()
+            # AI-TODO:
+            # The return type of `get_current_index` is not explicitly defined.
+            # Assuming it returns a float or int, we need to handle the conversion.
+            # The current code assumes it returns a value that can be cast to int.
+            return int(current_index)
+        except Exception:
+            logger.exception("Something went wrong while getting the current frame index.")
+            return None
+
+    def _get_info(self) -> Dict[str, Any]:
+        """Gets video information (FPS, frame count) from the processor.
+
+        Returns:
+            A dictionary containing video information.
+        """
+        # AI-TRYEXCEPT:
+        # Added try/except for the `get_info` call.
+        try:
+            return dict(self.application_interface.get_info())
+        except Exception:
+            logger.exception("Something went wrong while getting video info.")
+            # Return a safe, default dictionary on failure.
+            return {"fps": 30.0, "frame_count": 0}
+
+    def _redraw_if_paused(self) -> None:
+        """Redraws the current frame if playback is paused."""
+        if not self.playing:
+            # Redraw current frame at the new scale
+            # AI-TRYEXCEPT:
+            # Wrapped the redraw logic in a try/except block.
+            try:
+                idx = self._current_index()
+                if idx is None:
+                    return
+                # AI-TODO:
+                # The logic for `idx-1` is a bit fragile and relies on side effects
+                # of the `get_next_processed_frame` call. This could be simplified.
+                self._seek_to(max(idx - 1, 0))
+                frame = self.application_interface.get_next_processed_frame()
+                if frame is not None:
+                    self._show_frame(frame)
+                    self._update_data_panel()
+            except Exception:
+                logger.exception("An error occurred while redrawing the frame.")
+
+    def _send_param(self, name: str, value: Any) -> None:
+        """Sends a parameter change to the video processor.
+
+        Args:
+            name: The name of the parameter.
+            value: The new value of the parameter.
+        """
+        logger.debug(f"{self}: Changing parameter '{name}' to value = {value}")
+        # AI-TRYEXCEPT:
+        # Added try/except for the `set_param` call.
+        try:
+            self.application_interface.set_param(name, value)
+        except AttributeError:
+            # This is expected if the method is not implemented.
+            pass
+        except Exception:
+            logger.exception(f"An unexpected error occurred while setting parameter '{name}'.")
+
+    def _on_param_change(self, name: str, value: Any) -> None:
+        """Handles parameter changes from UI widgets.
+
+        Args:
+            name: The name of the parameter.
+            value: The new value of the parameter.
+        """
+        # This method is called by the UI widgets (sliders, etc.)
+        self._send_param(name, value)
+        self._redraw_if_paused()
+
+    def _cancel_after(self) -> None:
+        """Safely cancels a scheduled `tk.after` event."""
+        if self.after_id is not None:
+            # AI-TRYEXCEPT:
+            # Wrapped `after_cancel` in a try/except block as it can fail if
+            # the ID is no longer valid.
+            try:
+                self.root.after_cancel(self.after_id)
+            except Exception:
+                logger.exception("Something went wrong while trying to cancel a scheduled task.")
+                pass
+            self.after_id = None
+
+    def _on_close(self) -> None:
+        """Handles the window closing event, cleaning up resources."""
+        self._cancel_after()
+        # AI-TRYEXCEPT:
+        # Wrapped the `release` method in a try/except block to ensure the
+        # application can still close even if the video processor fails to release.
+        try:
+            self.application_interface.release()
+        except Exception as e:
+            logger.exception("Error occured while closing")
+            pass
+        self.root.destroy()
+
+    # Public entrypoint
+    def run(self):
+        """Starts the main Tkinter event loop."""
+        # AI-TRYEXCEPT:
+        # Added a try/except block to catch potential KeyboardInterrupts or
+        # other errors during the mainloop.
+        try:
+            self.root.minsize(900, 600)
+            self.root.mainloop()
+        except KeyboardInterrupt:
+            logger.info("User exited via KeyboardInterrupt.")
+            exit(0)
+        except Exception:
+            logger.exception("An unhandled error occurred in the main application loop.")
+
+    def __repr__(self) -> str:
+        """Provides a developer-friendly string representation of the object."""
+        return "UI"
