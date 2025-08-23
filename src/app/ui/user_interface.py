@@ -9,7 +9,7 @@
 # Tagging Scheme:
 #   AI-HEADER: Top-of-file header for AI-annotated files.
 #   AI-THINKS: Explanatory notes about code blocks.
-#   AI-TODO: Actionable items for future improvements or issues.
+#   TODO: [A.I.]: Actionable items for future improvements or issues.
 #   AI-TRYEXCEPT: Newly added or refined try/except blocks.
 #   AI-CHANGE: Non-trivial code edits (bug fixes, safety guards, etc.).
 # ==============================================================================
@@ -127,6 +127,66 @@ class UI(ttk.Frame):
         self.min_tracker_conf_var = tk.DoubleVar(value=0.6)
         self.tracker_decay_rate_var = tk.DoubleVar(value=0.05)
 
+        import tkinter.font as tkFont  # Import the font module
+
+        from PIL import Image, ImageDraw, ImageFont
+
+        # Define a larger font
+        self.large_font = tkFont.Font(family="Noto Color Emoji", size=28)
+        # Create a menu bar
+        menubar = tk.Menu(self.root)
+        self.root.config(menu=menubar)
+
+        # File menu
+        file_menu = tk.Menu(menubar, tearoff=0)
+        menubar.add_cascade(label="File", menu=file_menu)
+        file_menu.add_command(label="📄 New")
+        file_menu.add_command(label="📂 Open")
+        file_menu.add_command(label="💾 Save")
+        file_menu.add_separator()
+        file_menu.add_command(label="🚪 Exit", command=self.root.quit)
+
+        # Edit menu
+        edit_menu = tk.Menu(menubar, tearoff=0)
+        menubar.add_cascade(label="Edit", menu=edit_menu)
+        edit_menu.add_command(label="Preview Size")
+        edit_menu.add_command(label="📋Copy")
+        edit_menu.add_command(label="Paste")
+
+        # About menu
+        about_menu = tk.Menu(menubar, tearoff=0)
+        menubar.add_cascade(label="About", menu=about_menu)
+        about_menu.add_command(label="About")
+
+        # Help menu
+        help_menu = tk.Menu(menubar, tearoff=0)
+        menubar.add_cascade(label="Help", menu=help_menu)
+        help_menu.add_command(label="Help Index")
+        help_menu.add_command(label="About...")
+
+        # More menu
+        more_menu = tk.Menu(menubar, tearoff=0)
+        menubar.add_cascade(label="More", menu=more_menu)
+        more_menu.add_command(label="Option 1")
+        more_menu.add_command(label="Option 2")
+
+        # Panel below menu with icons and loading bar
+        #icon_panel = ttk.Frame(self.root)
+        #icon_panel.pack(fill='x', padx=10, pady=5)
+
+        # Dummy Icons (using labels for simplicity)
+        #icon_open = ttk.Label(icon_panel, text="📂", font=self.large_font)
+        #icon_open.pack(side='left', padx=5)
+        #icon_preview = ttk.Label(icon_panel, text="👁", font=self.large_font)
+        #icon_preview.pack(side='left', padx=5)
+        #icon_run = ttk.Label(icon_panel, text=" ▶", font=self.large_font)
+        #icon_run.pack(side='left', padx=5)
+
+        # Dummy Loading Bar
+        #loading_bar = ttk.Progressbar(icon_panel, orient='horizontal', length=200, mode='indeterminate')
+        #loading_bar.pack(side='right', padx=5)
+        #loading_bar.start()  # Start the animation for indeterminate mode
+
         # Build UI
         self._build_ui()
         self._bind_keys()
@@ -197,7 +257,7 @@ class UI(ttk.Frame):
         ttk.Label(pb, text="Speed").grid(row=0, column=0, sticky="w")
         ttk.Scale(pb, from_=0.25, to=2.0, variable=self.speed_var, orient="horizontal").grid(row=0, column=1, sticky="ew", padx=4, pady=2)
 
-        # AI-TODO:
+        # TODO: [A.I.]:
         # The 'Apply' button is not implemented as suggested in the original
         # comment. The scale command calls `_redraw_if_paused` directly.
         # This might cause performance issues if the user is rapidly
@@ -476,7 +536,7 @@ class UI(ttk.Frame):
         # This function handles the core display logic, including resizing the
         # frame to a target height, converting the color space, and drawing
         # any overlays if enabled.
-        # AI-TODO:
+        # TODO: [A.I.]:
         # The `frame_bgr` parameter is typed as `Any`. A more precise type,
         # like `np.ndarray`, would be better for clarity and safety.
         h, w = frame_bgr.shape[:2]
@@ -522,7 +582,7 @@ class UI(ttk.Frame):
         for data_row in rows:
             bbox = data_row.get("bbox")
             if not bbox or len(bbox) != 4:
-                # AI-TODO:
+                # TODO: [A.I.]:
                 # It's a good idea to add a log message here for malformed data.
                 continue
 
@@ -597,7 +657,7 @@ class UI(ttk.Frame):
         # Added try/except for a potentially failing method call.
         try:
             current_index = self.application_interface.get_current_index()
-            # AI-TODO:
+            # TODO: [A.I.]:
             # The return type of `get_current_index` is not explicitly defined.
             # Assuming it returns a float or int, we need to handle the conversion.
             # The current code assumes it returns a value that can be cast to int.
@@ -631,7 +691,7 @@ class UI(ttk.Frame):
                 idx = self._current_index()
                 if idx is None:
                     return
-                # AI-TODO:
+                # TODO: [A.I.]:
                 # The logic for `idx-1` is a bit fragile and relies on side effects
                 # of the `get_next_processed_frame` call. This could be simplified.
                 self._seek_to(max(idx - 1, 0))

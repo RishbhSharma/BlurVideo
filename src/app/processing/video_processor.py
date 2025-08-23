@@ -11,7 +11,7 @@
 # Tagging Scheme:
 #   AI-HEADER: Top-of-file header for AI-annotated files.
 #   AI-THINKS: Explanatory notes about code blocks.
-#   AI-TODO: Actionable items for future improvements or issues.
+#   TODO: [A.I.]: Actionable items for future improvements or issues.
 #   AI-TRYEXCEPT: Newly added or refined try/except blocks.
 #   AI-CHANGE: Non-trivial code edits (bug fixes, safety guards, etc.).
 # ==============================================================================
@@ -67,7 +67,7 @@ class VideoProcessor:
         self.frame_height: int = 0
         self.fps: float = 30.0
         self.frame_count: int = 0
-        # AI-TODO: Consider adding a lock mechanism if this class will be
+        # TODO: [A.I.]: Consider adding a lock mechanism if this class will be
         # used in a multi-threaded or multi-process environment.
 
     def open_video(self, path: str) -> bool:
@@ -101,7 +101,7 @@ class VideoProcessor:
             self.seek_to(0)
             return True
         except Exception:
-            # AI-TODO: Differentiate between various potential errors (e.g., file
+            # TODO: [A.I.]: Differentiate between various potential errors (e.g., file
             # corruption, unsupported format).
             logger.exception(f"An unexpected error occurred while opening video: {path}")
             return False
@@ -164,7 +164,7 @@ class VideoProcessor:
             if name == 'tracking-enabled':
                 logger.info(f"Enable Tracking set to {bool(value)}.")
                 self.frame_processor.tracking_enabled = bool(value)
-            # AI-TODO: This part of the logic assumes that if a parameter is not
+            # TODO: [A.I.]: This part of the logic assumes that if a parameter is not
             # a 'model' or 'tracking-enabled', it belongs to the frame_processor.
             # This is a bit of a leaky abstraction. Consider a more explicit
             # parameter mapping or a separate method for frame_processor params.
@@ -190,7 +190,7 @@ class VideoProcessor:
             processed = self.frame_processor.process_frame(frame)
             return processed
         except Exception:
-            # AI-TODO: Add specific exceptions for OpenCV read errors.
+            # TODO: [A.I.]: Add specific exceptions for OpenCV read errors.
             logger.exception("An error occurred while reading or processing the next frame.")
             return None
 

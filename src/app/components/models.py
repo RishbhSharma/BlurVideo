@@ -12,7 +12,7 @@
 # Tagging Scheme:
 #   AI-HEADER: Top-of-file header for AI-annotated files.
 #   AI-THINKS: Explanatory notes about code blocks.
-#   AI-TODO: Actionable items for future improvements or issues.
+#   TODO: [A.I.]: Actionable items for future improvements or issues.
 #   AI-TRYEXCEPT: Newly added or refined try/except blocks.
 #   AI-CHANGE: Non-trivial code edits (bug fixes, safety guards, etc.).
 # ==============================================================================
@@ -83,7 +83,7 @@ class YOLOModel(BaseModel):
             self.model = YOLO(model_path)
             logger.info("Model loaded successfully.")
         except Exception:
-            # AI-TODO: This should be a more specific exception for model loading failures.
+            # TODO: [A.I.]: This should be a more specific exception for model loading failures.
             logger.exception(f"Failed to load YOLO model from {model_path}.")
             self.model = None
 
@@ -164,7 +164,7 @@ class TorchModel(BaseModel):
             return labels, model
         except Exception:
             logger.exception("Failed to load a TorchVision model.")
-            # AI-TODO: Return specific exceptions instead of a generic one.
+            # TODO: [A.I.]: Return specific exceptions instead of a generic one.
             raise
 
     def detect_faces(self, frame: np.ndarray, chosen_labels: Optional[List[str]] = None) -> List[Detection]:
@@ -340,7 +340,7 @@ def model_loader(model_name: str) -> BaseModel:
             return YOLOModel(model_path)
 
         if "torch" in lc_model_name:
-            # AI-TODO: This nested if/elif structure can be replaced with a
+            # TODO: [A.I.]: This nested if/elif structure can be replaced with a
             # dictionary mapping for better scalability and readability.
             # E.g., `model_map = {"fcos_resnet50_fpn": FCOS_ResNet50_FPN}`.
             if "fcos_resnet50_fpn" in lc_model_name:

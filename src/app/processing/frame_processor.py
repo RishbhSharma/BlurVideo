@@ -11,7 +11,7 @@
 # Tagging Scheme:
 #   AI-HEADER: Top-of-file header for AI-annotated files.
 #   AI-THINKS: Explanatory notes about code blocks.
-#   AI-TODO: Actionable items for future improvements or issues.
+#   TODO: [A.I.]: Actionable items for future improvements or issues.
 #   AI-TRYEXCEPT: Newly added or refined try/except blocks.
 #   AI-CHANGE: Non-trivial code edits (bug fixes, safety guards, etc.).
 # ==============================================================================
@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 # ==============================================================================
 # SECTION: FrameProcessor Class
 # ==============================================================================
-# AI-TODO: Update usages of Frame Processor to include chosen_labels (and upward calls, i.e. TTK UI)
+# TODO: [A.I.]: Update usages of Frame Processor to include chosen_labels (and upward calls, i.e. TTK UI)
 class FrameProcessor:
     """Processes a single frame: detection, (optional) tracking, anonymization.
 
@@ -62,7 +62,7 @@ class FrameProcessor:
         try:
             self.model = model_loader(model_name)
         except Exception:
-            # AI-TODO: This should be more specific. A custom exception for
+            # TODO: [A.I.]: This should be more specific. A custom exception for
             # model loading failures would be ideal.
             logger.exception(f"Failed to load model: {model_name}")
             self.model = None
@@ -94,7 +94,7 @@ class FrameProcessor:
         elif isinstance(k, tuple) and len(k) == 2:
             kx, ky = map(self._to_odd, k)
         else:
-            # AI-TODO: A ValueError would be more appropriate here.
+            # TODO: [A.I.]: A ValueError would be more appropriate here.
             logger.warning(f"Invalid type for blur kernel: {type(k)}. Using default.")
             return
 
@@ -114,7 +114,7 @@ class FrameProcessor:
         try:
             self.model = model_loader(model_name)
             logger.info(f"Switched model to: {model_name}")
-            # AI-TODO: Reset tracking handler when model is changed?
+            # TODO: [A.I.]: Reset tracking handler when model is changed?
             # A new model might have different detection characteristics.
             # self.tracking_handler.reset_defaults()
         except Exception:
@@ -239,7 +239,7 @@ class FrameProcessor:
                     logger.exception("An unexpected error occurred while collecting Tracker data for UI.")
                     continue
         else:
-            # AI-TODO: Implement logic to get detection data directly if needed.
+            # TODO: [A.I.]: Implement logic to get detection data directly if needed.
             logger.warning(f"Data type '{dtype}' not yet supported for UI data collection.")
 
         self.tracker_data = data
@@ -263,7 +263,7 @@ class FrameProcessor:
         for tracker_id, tracker in self.tracking_handler.get_all_trackers():
             # AI-TRYEXCEPT
             try:
-                # AI-TODO: min_confidence can use some value; it's currently 0.0.
+                # TODO: [A.I.]: min_confidence can use some value; it's currently 0.0.
                 # It's better to use a specific confidence threshold from config.
                 x1, x2, y1, y2 = tracker.get_xyxy_as_int(min_confidence=0.0, integer=True)
                 mask[y1:y2, x1:x2, 0:3] = 1
@@ -308,7 +308,7 @@ class FrameProcessor:
         try:
             if name == "blur":
                 self.set_blur_kernel(value)
-            # AI-TODO: This part of the logic assumes that any other parameter
+            # TODO: [A.I.]: This part of the logic assumes that any other parameter
             # belongs to the tracking handler. This is a fragile design and
             # should be refactored into a more explicit mapping.
             elif name in ("tracker_decay_rate",

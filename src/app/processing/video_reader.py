@@ -10,7 +10,7 @@
 # Tagging Scheme:
 #   AI-HEADER: Top-of-file header for AI-annotated files.
 #   AI-THINKS: Explanatory notes about code blocks.
-#   AI-TODO: Actionable items for future improvements or issues.
+#   TODO: [A.I.]: Actionable items for future improvements or issues.
 #   AI-TRYEXCEPT: Newly added or refined try/except blocks.
 #   AI-CHANGE: Non-trivial code edits (bug fixes, safety guards, etc.).
 # ==============================================================================
@@ -88,7 +88,7 @@ class VideoFileReader(cv2.VideoCapture):
             return img_adjusted
 
         except Exception:
-            # AI-TODO: Add more specific exception handling for OpenCV errors.
+            # TODO: [A.I.]: Add more specific exception handling for OpenCV errors.
             logger.exception(f"An unexpected error occurred while reading frame from {self.video_path}")
             return None
 

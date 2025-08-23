@@ -9,7 +9,7 @@
 # Tagging Scheme:
 #   AI-HEADER: Top-of-file header for AI-annotated files.
 #   AI-THINKS: Explanatory notes about code blocks.
-#   AI-TODO: Actionable items for future improvements or issues.
+#   TODO: [A.I.]: Actionable items for future improvements or issues.
 #   AI-TRYEXCEPT: Newly added or refined try/except blocks.
 #   AI-CHANGE: Non-trivial code edits (bug fixes, safety guards, etc.).
 # ==============================================================================
@@ -66,7 +66,7 @@ class TrackerHandler:
         self.max_trackers: int = max_trackers
         self.min_tracker_conf: float = min_tracker_conf
 
-        # AI-TODO: Add a mechanism to handle the case where `tracker_decay_rate`
+        # TODO: [A.I.]: Add a mechanism to handle the case where `tracker_decay_rate`
         # or other config values are not valid numbers, e.g., using Pydantic for
         # validation.
 
@@ -95,7 +95,7 @@ class TrackerHandler:
         unmatched_detections = list(detections)
         matched_tracker_ids = set()
 
-        # AI-TODO: Consider a more efficient matching algorithm, such as the
+        # TODO: [A.I.]: Consider a more efficient matching algorithm, such as the
         # Hungarian algorithm, especially for scenarios with many detections
         # and trackers.
 
@@ -122,7 +122,7 @@ class TrackerHandler:
                 matched_tracker_ids.add(tracker_id)
 
         # Pass 2: Create new trackers for unmatched detections
-        # AI-TODO: The original TODO `max_trackers should limit generation of new trackers`
+        # TODO: [A.I.]: The original TODO `max_trackers should limit generation of new trackers`
         # is still valid, as the logic needs to be robust for all cases, not just
         # when a new tracker is created. The original logic was incorrect.
         for d in unmatched_detections:

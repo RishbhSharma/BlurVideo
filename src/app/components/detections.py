@@ -11,7 +11,7 @@
 # Tagging Scheme:
 #   AI-HEADER: Top-of-file header for AI-annotated files.
 #   AI-THINKS: Explanatory notes about code blocks.
-#   AI-TODO: Actionable items for future improvements or issues.
+#   TODO: [A.I.]: Actionable items for future improvements or issues.
 #   AI-TRYEXCEPT: Newly added or refined try/except blocks.
 #   AI-CHANGE: Non-trivial code edits (bug fixes, safety guards, etc.).
 # ==============================================================================
@@ -61,7 +61,7 @@ class Detection:
             if isinstance(self.bbox, tuple):
                 self.bbox = torch.tensor(self.bbox, dtype=torch.float32)
         except Exception:
-            # AI-TODO: Consider a more specific exception like `TypeError` or
+            # TODO: [A.I.]: Consider a more specific exception like `TypeError` or
             # `ValueError` if the tuple conversion fails.
             logger.exception("Failed to convert bounding box tuple to tensor.")
             # AI-CHANGE: Ensure `self.bbox` is set to a safe default if conversion fails.
