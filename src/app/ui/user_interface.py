@@ -35,6 +35,7 @@ from PIL import Image, ImageTk
 
 from app.components.application_manager import ApplicationManager
 from app.processing.video_processor import VideoProcessor
+from app.ui.tooltip import Tooltip
 from app.utilities.config import available_models, APP_TITLE, MIN_TARGET_H, MAX_TARGET_H
 from app.utilities.logger import logger
 
@@ -373,49 +374,91 @@ class UI(ttk.Frame):
         """
         Builds the right panel with dynamic configuration controls.
         """
-        # AI-THINKS:
-        # The sliders for dynamic parameters are built here. Each slider's `command`
-        # is a lambda that calls `_on_param_change` which in turn calls
-        # `_send_param` and `_redraw_if_paused`. This ensures the UI updates
-        # immediately as the user moves the slider.
-
-        # AI-CHANGE: Changed grid row from 1 to 0 to fit the new layout in `_build_ui`
         right = ttk.Labelframe(self, text="Dynamic Parameters")
-        right.grid(row=0, column=2, sticky="nsew", padx=(6,0))
+        right.grid(row=0, column=2, sticky="nsew", padx=(6, 0))
+
+        # We will use a counter to manage the rows in the grid
+        row_idx = 0
 
         # ---------- Min Detection Confidence Slider
-        ttk.Label(right, text="Min. Detection Confidence:").pack(padx=5, pady=2, anchor="w")
+        # Create a frame to hold the label and the info icon for this parameter
+        label_frame1 = ttk.Frame(right)
+        label_frame1.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
+        ttk.Label(label_frame1, text="Min. Detection Confidence:").pack(side="left")
+        info_label1 = ttk.Label(label_frame1, text=" i ", foreground="blue", cursor="hand2")
+        info_label1.pack(side="left", padx=(2, 0))
+        Tooltip(info_label1, text="Minimum confidence score required for a detection to be considered valid.")
+
         ttk.Scale(right, from_=0.0, to=1.0, orient="horizontal", variable=self.min_detection_conf_var,
-                  command=lambda val: self._on_param_change("min_detection_conf", float(val))).pack(fill="x", padx=5,
-                                                                                                    pady=2)
-        ttk.Label(right, textvariable=self.min_detection_conf_var).pack(padx=5, pady=2, anchor="e")
+                  command=lambda val: self._on_param_change("min_detection_conf", float(val))
+                  ).grid(row=row_idx + 1, column=0, sticky="we", padx=5, pady=2)
+        ttk.Label(right, textvariable=self.min_detection_conf_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5,
+                                                                        pady=2)
+        row_idx += 3  # Move to the next block of widgets
 
         # ---------- Min BBox IOU Slider
-        ttk.Label(right, text="Min. BBox IOU:").pack(padx=5, pady=2, anchor="w")
+        label_frame2 = ttk.Frame(right)
+        label_frame2.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
+        ttk.Label(label_frame2, text="Min. BBox IOU:").pack(side="left")
+        info_label2 = ttk.Label(label_frame2, text=" i ", foreground="blue", cursor="hand2")
+        info_label2.pack(side="left", padx=(2, 0))
+        Tooltip(info_label2,
+                text="Intersection Over Union (IOU) value. It determines if a new detection belongs to an existing tracker.")
+
         ttk.Scale(right, from_=0.0, to=1.0, orient="horizontal", variable=self.min_bbox_iou_var,
-                  command=lambda val: self._on_param_change("min_bbox_iou", float(val))).pack(fill="x", padx=5, pady=2)
-        ttk.Label(right, textvariable=self.min_bbox_iou_var).pack(padx=5, pady=2, anchor="e")
+                  command=lambda val: self._on_param_change("min_bbox_iou", float(val))
+                  ).grid(row=row_idx + 1, column=0, sticky="we", padx=5, pady=2)
+        ttk.Label(right, textvariable=self.min_bbox_iou_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5, pady=2)
+        row_idx += 3  # Move to the next block of widgets
 
         # ---------- Max Trackers Slider
-        ttk.Label(right, text="Max Trackers:").pack(padx=5, pady=2, anchor="w")
+        label_frame3 = ttk.Frame(right)
+        label_frame3.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
+        ttk.Label(label_frame3, text="Max Trackers:").pack(side="left")
+        info_label3 = ttk.Label(label_frame3, text=" i ", foreground="blue", cursor="hand2")
+        info_label3.pack(side="left", padx=(2, 0))
+        Tooltip(info_label3, text="The maximum number of objects the tracker can follow at any one time.")
+
         ttk.Scale(right, from_=1, to=100, orient="horizontal", variable=self.max_trackers_var,
-                  command=lambda val: self._on_param_change("max_trackers", int(float(val)))).pack(fill="x", padx=5,
-                                                                                                   pady=2)
-        ttk.Label(right, textvariable=self.max_trackers_var).pack(padx=5, pady=2, anchor="e")
+                  command=lambda val: self._on_param_change("max_trackers", int(float(val)))
+                  ).grid(row=row_idx + 1, column=0, sticky="we", padx=5, pady=2)
+        ttk.Label(right, textvariable=self.max_trackers_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5, pady=2)
+        row_idx += 3  # Move to the next block of widgets
 
         # ---------- Min Tracker Confidence
-        ttk.Label(right, text="Min. Tracker Confidence:").pack(padx=5, pady=2, anchor="w")
+        label_frame4 = ttk.Frame(right)
+        label_frame4.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
+        ttk.Label(label_frame4, text="Min. Tracker Confidence:").pack(side="left")
+        info_label4 = ttk.Label(label_frame4, text=" i ", foreground="blue", cursor="hand2")
+        info_label4.pack(side="left", padx=(2, 0))
+        Tooltip(info_label4,
+                text="A tracker is removed if its confidence drops below this value. Confidence decreases when an object is not detected in subsequent frames.")
+
         ttk.Scale(right, from_=0.0, to=1.0, orient="horizontal", variable=self.min_tracker_conf_var,
-                  command=lambda val: self._on_param_change("min_tracker_conf", float(val))).pack(fill="x", padx=5,
-                                                                                                  pady=2)
-        ttk.Label(right, textvariable=self.min_tracker_conf_var).pack(padx=5, pady=2, anchor="e")
+                  command=lambda val: self._on_param_change("min_tracker_conf", float(val))
+                  ).grid(row=row_idx + 1, column=0, sticky="we", padx=5, pady=2)
+        ttk.Label(right, textvariable=self.min_tracker_conf_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5,
+                                                                      pady=2)
+        row_idx += 3  # Move to the next block of widgets
 
         # ---------- Tracker Decay Rate
-        ttk.Label(right, text="Tracker Decay Rate:").pack(padx=5, pady=2, anchor="w")
+        label_frame5 = ttk.Frame(right)
+        label_frame5.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
+        ttk.Label(label_frame5, text="Tracker Decay Rate:").pack(side="left")
+        info_label5 = ttk.Label(label_frame5, text=" i ", foreground="blue", cursor="hand2")
+        info_label5.pack(side="left", padx=(2, 0))
+        Tooltip(info_label5,
+                text="The rate at which a tracker's confidence decreases when its object is not detected in a frame.")
+
         ttk.Scale(right, from_=0.0, to=0.2, orient="horizontal", variable=self.tracker_decay_rate_var,
-                  command=lambda val: self._on_param_change("tracker_decay_rate", float(val))).pack(fill="x", padx=5,
-                                                                                                    pady=2)
-        ttk.Label(right, textvariable=self.tracker_decay_rate_var).pack(padx=5, pady=2, anchor="e")
+                  command=lambda val: self._on_param_change("tracker_decay_rate", float(val))
+                  ).grid(row=row_idx + 1, column=0, sticky="we", padx=5, pady=2)
+        ttk.Label(right, textvariable=self.tracker_decay_rate_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5,
+                                                                        pady=2)
+        row_idx += 3  # Move to the next block of widgets
+
+        # Configure the column to expand with the window
+        right.columnconfigure(0, weight=1)
 
     def _bind_keys(self):
         """Binds keyboard shortcuts to UI functions."""

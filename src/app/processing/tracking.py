@@ -27,7 +27,8 @@ from app.utilities.logger import logger
 from app.utilities.config import (tracker_decay_rate,
                                   min_bbox_iou,
                                   max_trackers,
-                                  min_tracker_conf)
+                                  min_tracker_conf,
+                                  min_detection_conf)
 
 
 # ==============================================================================
