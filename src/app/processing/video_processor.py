@@ -74,8 +74,9 @@ class VideoProcessor:
             self.fps: float = 30.0
             self.frame_count: int = 0
             self.video_path = None
-        # TODO: [A.I.]: Consider adding a lock mechanism if this class will be
+        # [A.I.]: Consider adding a lock mechanism if this class will be
         # used in a multi-threaded or multi-process environment.
+        # Maybe not
 
     def load_config(self, config):
         try:
@@ -182,11 +183,11 @@ class VideoProcessor:
                 self.frame_processor.tracking_enabled = bool(value)
             if name == 'draw-bboxes':
                 self.frame_processor.draw_bboxes = bool(value)
-            # TODO: [A.I.]: This part of the logic assumes that if a parameter is not
-            # a 'model' or 'tracking-enabled', it belongs to the frame_processor.
-            # This is a bit of a leaky abstraction. Consider a more explicit
-            # parameter mapping or a separate method for frame_processor params.
-            if hasattr(self.frame_processor, 'set_param'):
+            if name in ("tracker_decay_rate",
+                        "min_bbox_iou",
+                        "min_tracker_conf",
+                        "max_trackers",
+                        "blur"):
                 self.frame_processor.set_param(name, value)
         except Exception:
             logger.exception(f"set_param failed for {name}={value}")
@@ -285,11 +286,6 @@ class VideoProcessor:
             self.video_writer.release()
             self.video_writer = None
 
-
-    # TODO: Reset widgets to default positions, discard old trackers, initialize new instances of FrameProcessor maybe.
-    #       Needed when we open another video
-    def reset_state(self):
-        pass
 
     def __repr__(self) -> str:
         """Provides a developer-friendly string representation of the object."""
