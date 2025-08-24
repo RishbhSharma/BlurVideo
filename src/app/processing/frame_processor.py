@@ -312,7 +312,7 @@ class FrameProcessor:
             # belongs to the tracking handler. This is a fragile design and
             # should be refactored into a more explicit mapping.
             elif name in ("tracker_decay_rate",
-                          "min_bbox_iou,",
+                          "min_bbox_iou",
                           "min_tracker_conf",
                           "max_trackers",):
                 self.tracking_handler.set_param(name, value)

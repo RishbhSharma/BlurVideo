@@ -116,9 +116,9 @@ class UI(ttk.Frame):
         # ======================================================================
         self.speed_var = tk.DoubleVar(value=1.0)
         self.target_h_var = tk.IntVar(value=600)
-        self.blur_var = tk.DoubleVar(value=1.0)
-        self.model_var = tk.StringVar(value=available_models[0])
-        self.track_var = tk.BooleanVar(value=False)
+        self.blur_kernel_var = tk.DoubleVar(value=1.0)
+        self.model_name_var = tk.StringVar(value=available_models[0])
+        self.show_trackers_var = tk.BooleanVar(value=True)
         self.show_overlays_var = tk.BooleanVar(value=True)
 
         # Tk variables for dynamic configuration
@@ -313,19 +313,45 @@ class UI(ttk.Frame):
         # ---------- Config
         cfg = ttk.LabelFrame(middle, text="Config")
         cfg.grid(row=2, column=0, sticky="ew", pady=(0, 6))
-        cfg.columnconfigure(1, weight=1)
+        cfg.columnconfigure(2, weight=1)
 
         ttk.Label(cfg, text="Blur").grid(row=0, column=0, sticky="w")
-        ttk.Scale(cfg, from_=1, to=100, variable=self.blur_var, orient="horizontal",
-                  command=lambda e: self._send_param("blur", int(self.blur_var.get()))).grid(row=0, column=1, sticky="ew", padx=4, pady=2)
+        blur_slider = ttk.Scale(cfg, from_=1, to=100, variable=self.blur_kernel_var, orient="horizontal",
+                  command=lambda e: self._send_param("blur", int(self.blur_kernel_var.get())))
+        blur_slider.grid(row=0, column=1, sticky="ew", padx=4, pady=2)
 
         ttk.Label(cfg, text="Detection Model").grid(row=1, column=0, sticky="w")
-        model_dd = ttk.Combobox(cfg, textvariable=self.model_var, values=available_models, state="readonly")
+        model_dd = ttk.Combobox(cfg, textvariable=self.model_name_var, values=available_models, state="readonly")
         model_dd.grid(row=1, column=1, sticky="ew", padx=4, pady=2)
-        model_dd.bind("<<ComboboxSelected>>", lambda e: self._send_param("model", self.model_var.get()))
+        model_dd.bind("<<ComboboxSelected>>", lambda e: self._send_param("model", self.model_name_var.get()))
 
-        ttk.Checkbutton(cfg, text="Enable Tracking", variable=self.track_var,
-                        command=lambda: self._send_param("tracking-enabled", bool(self.track_var.get()))).grid(row=2, column=0, columnspan=2, sticky="w", padx=2, pady=2)
+        enable_tracking_checkbox = ttk.Checkbutton(
+            cfg,
+                    text="Enable Tracking",
+                    variable=self.show_trackers_var,
+                    command=lambda: self._send_param("tracking-enabled",
+                    bool(self.show_trackers_var.get())
+                                                     )
+        )
+        enable_tracking_checkbox.grid(row=2, column=0, columnspan=1, sticky="ew", padx=2, pady=2)
+
+        draw_bounding_boxes_checkbox = ttk.Checkbutton(cfg,
+                                                       text="Draw Bounding Boxes",
+                                                       variable=self.show_overlays_var,
+                                                       command=lambda: self._send_param("draw-bboxes",
+                                                                                        bool(self.show_overlays_var.get())
+                                                                                        )
+                                                       )
+        draw_bounding_boxes_checkbox.grid(row=2, column=1, columnspan=1, sticky="ew", padx=2, pady=2)
+
+        dummy_checkbox = ttk.Checkbutton(cfg,
+                                                       text="Dummy Checkbox",
+                                                       #variable=self.draw_bbox_var,
+                                                       #command=lambda: self._send_param("tracking-enabled",
+                                                       #                                 bool(self.draw_bbox_var.get())
+                                                       #                                 )
+                                                       )
+        dummy_checkbox.grid(row=2, column=2, columnspan=1, sticky="ew", padx=2, pady=2)
 
         # ---------- Data panel
         data = ttk.LabelFrame(middle, text="Frame Data")
@@ -454,7 +480,7 @@ class UI(ttk.Frame):
             frame = self.application_interface.get_next_processed_frame()
             if frame is not None:
                 self._show_frame(frame)
-                self._update_data_panel()
+                self._update_frame_data_panel()
             else:
                 messagebox.showwarning("Warning", "Could not read first frame.")
                 logger.warning("Could not read the first frame after opening the video.")
@@ -493,7 +519,7 @@ class UI(ttk.Frame):
             frame = self.application_interface.get_next_processed_frame()
             if frame is not None:
                 self._show_frame(frame)
-                self._update_data_panel()
+                self._update_frame_data_panel()
         except Exception:
             logger.exception("Something went wrong while trying to stop and rewind the video.")
             messagebox.showerror("Error", "Failed to stop video playback and rewind.")
@@ -508,7 +534,7 @@ class UI(ttk.Frame):
             frame = self.application_interface.get_next_processed_frame()
             if frame is not None:
                 self._show_frame(frame)
-                self._update_data_panel()
+                self._update_frame_data_panel()
                 self._update_status()
         except Exception:
             logger.exception("An error occurred while stepping forward one frame.")
@@ -528,7 +554,7 @@ class UI(ttk.Frame):
             frame = self.application_interface.get_next_processed_frame()
             if frame is not None:
                 self._show_frame(frame)
-                self._update_data_panel()
+                self._update_frame_data_panel()
                 self._update_status()
         except Exception:
             logger.exception("An error occurred while stepping back one frame.")
@@ -560,7 +586,7 @@ class UI(ttk.Frame):
                 self.on_pause()
                 return
             self._show_frame(frame)
-            self._update_data_panel()
+            self._update_frame_data_panel()
             self._update_status()
             self._schedule_next_frame()
         except Exception:
@@ -638,7 +664,7 @@ class UI(ttk.Frame):
             label = f'#{data_row.get("id", "")}:{data_row.get("label")}/{data_row.get("conf", 1.0):.2f}'
             self.canvas.create_text(x1 + 4, y1 + 12, anchor="nw", fill=color, text=label)
 
-    def _update_data_panel(self) -> None:
+    def _update_frame_data_panel(self) -> None:
         """Updates the Treeview widget with the latest frame data."""
         rows = []
         # AI-TRYEXCEPT:
@@ -744,7 +770,7 @@ class UI(ttk.Frame):
                 frame = self.application_interface.get_next_processed_frame()
                 if frame is not None:
                     self._show_frame(frame)
-                    self._update_data_panel()
+                    self._update_frame_data_panel()
             except Exception:
                 logger.exception("An error occurred while redrawing the frame.")
 

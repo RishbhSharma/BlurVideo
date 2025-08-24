@@ -164,6 +164,8 @@ class VideoProcessor:
             if name == 'tracking-enabled':
                 logger.info(f"Enable Tracking set to {bool(value)}.")
                 self.frame_processor.tracking_enabled = bool(value)
+            if name == 'draw-bboxes':
+                self.frame_processor.draw_bboxes = bool(value)
             # TODO: [A.I.]: This part of the logic assumes that if a parameter is not
             # a 'model' or 'tracking-enabled', it belongs to the frame_processor.
             # This is a bit of a leaky abstraction. Consider a more explicit
@@ -266,6 +268,12 @@ class VideoProcessor:
         if self.video_writer:
             self.video_writer.release()
             self.video_writer = None
+
+
+    # TODO: Reset widgets to default positions, discard old trackers, initialize new instances of FrameProcessor maybe.
+    #       Needed when we open another video
+    def reset_state(self):
+        pass
 
     def __repr__(self) -> str:
         """Provides a developer-friendly string representation of the object."""
