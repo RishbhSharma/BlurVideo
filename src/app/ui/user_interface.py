@@ -33,6 +33,7 @@ from typing import Any, Dict, Optional
 import cv2
 from PIL import Image, ImageTk
 
+from app.components.application_manager import ApplicationManager
 from app.processing.video_processor import VideoProcessor
 from app.utilities.config import available_models, APP_TITLE, MIN_TARGET_H, MAX_TARGET_H
 from app.utilities.logger import logger
@@ -85,7 +86,7 @@ class UI(ttk.Frame):
             decays.
     """
 
-    def __init__(self):
+    def __init__(self, app_manager:ApplicationManager):
         """Initializes the UI class and its components."""
         # AI-THINKS:
         # The VideoProcessor is initialized here with the first available model.
@@ -93,7 +94,8 @@ class UI(ttk.Frame):
         # It's a reasonable default, but a user could potentially want to
         # load a video first and then choose the model. This design makes
         # the model selection a real-time parameter change.
-        self.application_interface = VideoProcessor(available_models[0])
+        # TODO: this should open as a list, in open_video method
+        self.application_interface = app_manager
 
         self.root = tk.Tk()
         super().__init__(self.root, padding=6)
@@ -134,6 +136,9 @@ class UI(ttk.Frame):
         self._build_ui()
         self._bind_keys()
 
+    # ==============================================================================
+    # SECTION: UI Design
+    # ==============================================================================
     def build_menu(self):
         # Create a menu bar
         menubar = tk.Menu(self.root)
@@ -420,10 +425,16 @@ class UI(ttk.Frame):
         self.root.bind("<o>", lambda e: self.on_open())
 
     # ==========================================================================
-    # SECTION: Transport Controls
+    # SECTION: Functionality
     # ==========================================================================
 
     def on_open(self) -> None:
+        # TODO: IT"S GOT TO BE LIKE THIS
+        # LOAD FILES,
+        # FOR EACH FILE:
+        #      CREATE A SESSION WITH STATE VARIABLES and VIDEO_PROCESSOR
+        #       STORE IT INTO LIST OF SESSIONS
+        # SET FIRST SESSION AS CURRENT SESSION
         """Handles the 'Open' button action, prompting the user for a video file."""
         path = filedialog.askopenfilename(
             title="Open MP4",
@@ -439,7 +450,8 @@ class UI(ttk.Frame):
         # file-related exceptions are also plausible.
         ok = False
         try:
-            ok = self.application_interface.open_video(path)
+            ok = self.application_interface.add_video_session(path, available_models[0], config={})
+            # ok = self.application_interface.open_video(path)
         except AttributeError:
             messagebox.showerror("Error", "application_interface.open_video(path) not implemented")
             logger.exception("The open_video method is missing from the VideoProcessor class.")
@@ -477,7 +489,7 @@ class UI(ttk.Frame):
         # AI-TRYEXCEPT:
         # Added try/except for frame fetching, as it's a plausible failure point.
         try:
-            frame = self.application_interface.get_next_processed_frame()
+            frame = self.application_interface.get_current_processor().get_next_processed_frame()
             if frame is not None:
                 self._show_frame(frame)
                 self._update_frame_data_panel()
@@ -516,7 +528,7 @@ class UI(ttk.Frame):
         # Added try/except to handle potential errors during the stop/rewind process.
         try:
             self._seek_to(0)
-            frame = self.application_interface.get_next_processed_frame()
+            frame = self.application_interface.get_current_processor().get_next_processed_frame()
             if frame is not None:
                 self._show_frame(frame)
                 self._update_frame_data_panel()
@@ -531,7 +543,7 @@ class UI(ttk.Frame):
         # AI-TRYEXCEPT:
         # Added try/except for stepping forward.
         try:
-            frame = self.application_interface.get_next_processed_frame()
+            frame = self.application_interface.get_current_processor().get_next_processed_frame()
             if frame is not None:
                 self._show_frame(frame)
                 self._update_frame_data_panel()
@@ -551,7 +563,7 @@ class UI(ttk.Frame):
                 return
             prev_idx = max(idx - 2, 0)  # -2 because next read advances by 1
             self._seek_to(prev_idx)
-            frame = self.application_interface.get_next_processed_frame()
+            frame = self.application_interface.get_current_processor().get_next_processed_frame()
             if frame is not None:
                 self._show_frame(frame)
                 self._update_frame_data_panel()
@@ -580,7 +592,7 @@ class UI(ttk.Frame):
         # Wrapped the core loop logic in a try/except to gracefully handle
         # any unexpected errors during frame processing.
         try:
-            frame = self.application_interface.get_next_processed_frame()
+            frame = self.application_interface.get_current_processor().get_next_processed_frame()
             if frame is None:
                 # Loop or stop at end if your backend doesn’t loop; here we just stop
                 self.on_pause()
@@ -643,7 +655,7 @@ class UI(ttk.Frame):
         # Wrapped the data fetching and drawing in a try/except to prevent
         # a single bad data point from crashing the overlay rendering.
         try:
-            rows = self.application_interface.get_frame_data() or []
+            rows = self.application_interface.get_current_processor().get_frame_data() or []
         except AttributeError:
             rows = []
             logger.exception("The get_frame_data method is not implemented on the VideoProcessor.")
@@ -671,7 +683,7 @@ class UI(ttk.Frame):
         # Wrapped the data fetching in a try/except to prevent the UI from
         # crashing if the backend method fails.
         try:
-            rows = self.application_interface.get_frame_data() or []
+            rows = self.application_interface.get_current_processor().get_frame_data() or []
         except AttributeError:
             rows = []
             logger.exception("The get_frame_data method is not implemented on the VideoProcessor.")
@@ -713,7 +725,7 @@ class UI(ttk.Frame):
         # Added a try/except block for the `seek_to` call, as it's an external
         # API call that could fail.
         try:
-            self.application_interface.seek_to(int(frame_idx))
+            self.application_interface.get_current_processor().seek_to(int(frame_idx))
         except AttributeError:
             logger.warning("seek_to not implemented on application_interface")
         except Exception:
@@ -728,7 +740,7 @@ class UI(ttk.Frame):
         # AI-TRYEXCEPT:
         # Added try/except for a potentially failing method call.
         try:
-            current_index = self.application_interface.get_current_index()
+            current_index = self.application_interface.get_current_processor().get_current_index()
             # TODO: [A.I.]:
             # The return type of `get_current_index` is not explicitly defined.
             # Assuming it returns a float or int, we need to handle the conversion.
@@ -747,7 +759,7 @@ class UI(ttk.Frame):
         # AI-TRYEXCEPT:
         # Added try/except for the `get_info` call.
         try:
-            return dict(self.application_interface.get_info())
+            return dict(self.application_interface.get_current_processor().get_info())
         except Exception:
             logger.exception("Something went wrong while getting video info.")
             # Return a safe, default dictionary on failure.
@@ -767,7 +779,7 @@ class UI(ttk.Frame):
                 # The logic for `idx-1` is a bit fragile and relies on side effects
                 # of the `get_next_processed_frame` call. This could be simplified.
                 self._seek_to(max(idx - 1, 0))
-                frame = self.application_interface.get_next_processed_frame()
+                frame = self.application_interface.get_current_processor().get_next_processed_frame()
                 if frame is not None:
                     self._show_frame(frame)
                     self._update_frame_data_panel()
@@ -785,7 +797,7 @@ class UI(ttk.Frame):
         # AI-TRYEXCEPT:
         # Added try/except for the `set_param` call.
         try:
-            self.application_interface.set_param(name, value)
+            self.application_interface.get_current_processor().set_param(name, value)
         except AttributeError:
             # This is expected if the method is not implemented.
             pass
@@ -823,7 +835,7 @@ class UI(ttk.Frame):
         # Wrapped the `release` method in a try/except block to ensure the
         # application can still close even if the video processor fails to release.
         try:
-            self.application_interface.release()
+            self.application_interface.get_current_processor().release()
         except Exception as e:
             logger.exception("Error occured while closing")
             pass
