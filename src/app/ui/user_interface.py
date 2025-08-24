@@ -27,6 +27,7 @@ processing to the `VideoProcessor` and `FrameProcessor` classes.
 
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
+import tkinter.font as tkFont
 from typing import Any, Dict, Optional
 
 import cv2
@@ -127,16 +128,16 @@ class UI(ttk.Frame):
         self.min_tracker_conf_var = tk.DoubleVar(value=0.6)
         self.tracker_decay_rate_var = tk.DoubleVar(value=0.05)
 
-        import tkinter.font as tkFont  # Import the font module
+        self.build_menu()
 
-        from PIL import Image, ImageDraw, ImageFont
+        # Build UI
+        self._build_ui()
+        self._bind_keys()
 
-        # Define a larger font
-        self.large_font = tkFont.Font(family="Noto Color Emoji", size=28)
+    def build_menu(self):
         # Create a menu bar
         menubar = tk.Menu(self.root)
         self.root.config(menu=menubar)
-
         # File menu
         file_menu = tk.Menu(menubar, tearoff=0)
         menubar.add_cascade(label="File", menu=file_menu)
@@ -145,97 +146,140 @@ class UI(ttk.Frame):
         file_menu.add_command(label="💾 Save")
         file_menu.add_separator()
         file_menu.add_command(label="🚪 Exit", command=self.root.quit)
-
         # Edit menu
         edit_menu = tk.Menu(menubar, tearoff=0)
         menubar.add_cascade(label="Edit", menu=edit_menu)
         edit_menu.add_command(label="Preview Size")
         edit_menu.add_command(label="📋Copy")
         edit_menu.add_command(label="Paste")
-
         # About menu
         about_menu = tk.Menu(menubar, tearoff=0)
         menubar.add_cascade(label="About", menu=about_menu)
         about_menu.add_command(label="About")
-
         # Help menu
         help_menu = tk.Menu(menubar, tearoff=0)
         menubar.add_cascade(label="Help", menu=help_menu)
         help_menu.add_command(label="Help Index")
         help_menu.add_command(label="About...")
-
         # More menu
         more_menu = tk.Menu(menubar, tearoff=0)
         menubar.add_cascade(label="More", menu=more_menu)
         more_menu.add_command(label="Option 1")
         more_menu.add_command(label="Option 2")
 
-        # Panel below menu with icons and loading bar
-        #icon_panel = ttk.Frame(self.root)
-        #icon_panel.pack(fill='x', padx=10, pady=5)
-
-        # Dummy Icons (using labels for simplicity)
-        #icon_open = ttk.Label(icon_panel, text="📂", font=self.large_font)
-        #icon_open.pack(side='left', padx=5)
-        #icon_preview = ttk.Label(icon_panel, text="👁", font=self.large_font)
-        #icon_preview.pack(side='left', padx=5)
-        #icon_run = ttk.Label(icon_panel, text=" ▶", font=self.large_font)
-        #icon_run.pack(side='left', padx=5)
-
-        # Dummy Loading Bar
-        #loading_bar = ttk.Progressbar(icon_panel, orient='horizontal', length=200, mode='indeterminate')
-        #loading_bar.pack(side='right', padx=5)
-        #loading_bar.start()  # Start the animation for indeterminate mode
-
-        # Build UI
-        self._build_ui()
-        self._bind_keys()
-
     def _build_ui(self):
         """Constructs the main UI layout and widgets."""
-        self.grid(row=0, column=0, sticky="nsew")
-        self.root.rowconfigure(0, weight=1)
+        # Configure the main grid for the root window
         self.root.columnconfigure(0, weight=1)
+        self.root.rowconfigure(0, weight=0)  # Row for the top panel (fixed size)
+        self.root.rowconfigure(1, weight=1)  # Row for the main content (stretches)
+
+        # Build the top panel and place it in the root window's grid
+        self.build_top_panel()
+
+        # Place the main UI frame (`self`) into the root window's grid
+        self.grid(row=1, column=0, sticky="nsew")
+
+        # Configure the grid for THIS frame (`self`)
+        self.rowconfigure(0, weight=3)  # Top row for main panels
+        self.rowconfigure(1, weight=1)  # Bottom row for new panels
+        self.columnconfigure(0, weight=4)  # Left Column
+        self.columnconfigure(1, weight=1)  # Middle Column
+        self.columnconfigure(2, weight=1)  # Right Column
 
         # ----------------------------------------
-        # ---------- Left: Video Canvas
+        # ---------- Top-Left: Video Canvas Area
         # ----------------------------------------
         left = ttk.Frame(self)
-        left.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
-        self.rowconfigure(0, weight=1)
-        self.columnconfigure(0, weight=1)
+        left.grid(row=0, column=0, sticky="nsew", padx=(0, 6), pady=(0, 6))
+
+        # --- MODIFICATION START ---
+        # Configure the `left` frame's internal grid to have 2 rows
+        # The canvas (row 0) gets more space than the new panel below it (row 1)
+        left.rowconfigure(0, weight=5)
+        left.rowconfigure(1, weight=1)
+        left.columnconfigure(0, weight=1)
 
         self.canvas = tk.Canvas(left, bg="#222", highlightthickness=0)
-        self.canvas.pack(fill="both", expand=True)
+        self.canvas.grid(row=0, column=0, sticky="nsew", pady=(0, 6))  # Add padding
+
+        # Create the new panel below the canvas, inside the `left` frame
+        video_sub_panel = ttk.LabelFrame(left, text="Video Sub-Panel")
+        video_sub_panel.grid(row=1, column=0, sticky="nsew")
+        ttk.Label(video_sub_panel, text="Additional video-related content.").pack(padx=5, pady=5)
+        # --- MODIFICATION END ---
 
         # ----------------------------------------
-        # ---------- Middle Panel: Sidebar 1
+        # ---------- Top-Middle & Top-Right Panels
         # ----------------------------------------
+        self._build_middle_panel()
+        self._build_right_panel()
+
+        # --- NEW/MODIFIED BOTTOM PANELS START ---
+        # ----------------------------------------
+        # ---------- Merged Bottom Panel
+        # ----------------------------------------
+        # --- MODIFICATION START ---
+        # This panel now spans 2 columns to merge the left and middle bottom areas.
+        merged_bottom = ttk.LabelFrame(self, text="Merged Bottom Panel")
+        merged_bottom.grid(row=1, column=0, columnspan=2, sticky="nsew", padx=(0, 6))
+        ttk.Label(merged_bottom, text="This content spans two columns.").pack(padx=5, pady=5)
+        # --- MODIFICATION END ---
+
+        # ----------------------------------------
+        # ---------- Bottom-Right Panel
+        # ----------------------------------------
+        right_bottom = ttk.LabelFrame(self, text="Bottom-Right Panel")
+        right_bottom.grid(row=1, column=2, sticky="nsew", padx=(6, 0))
+        ttk.Label(right_bottom, text="Content for later use.").pack(padx=5, pady=5)
+        # --- NEW/MODIFIED BOTTOM PANELS END ---
+
+    def build_top_panel(self):
+        """Builds the top panel with icons and other content."""
+        # AI-CHANGE:
+        # This panel is now built as a single frame parented to `self.root`.
+        # It manages its own internal layout, keeping it separate from the
+        # main content area's layout logic.
+
+        # Create a single top frame to hold both the icons and the content area
+        top_frame = ttk.Frame(self.root)
+        top_frame.grid(row=0, column=0, sticky="ew", padx=5, pady=(5, 0))
+        top_frame.columnconfigure(0, weight=0) # Icon panel column (fixed width)
+        top_frame.columnconfigure(1, weight=1) # Content area column (stretches)
+
+        # Create the icon panel inside the top_frame
+        icon_panel = ttk.Frame(top_frame)
+        icon_panel.grid(row=0, column=0, sticky="w")
+
+        # Create buttons with icons
+        icon_open = ttk.Button(icon_panel, text="📂", command=self.on_open)
+        icon_open.pack(side="left", padx=(0, 6))
+
+        icon_preview = ttk.Button(icon_panel, text="👁")
+        icon_preview.pack(side="left", padx=(0, 6))
+
+        icon_run = ttk.Button(icon_panel, text="▶", command=self.on_play)
+        icon_run.pack(side="left", padx=(0, 6))
+
+        # Create the content frame next to the icon panel, inside top_frame
+        content_frame = ttk.Frame(top_frame)
+        content_frame.grid(row=0, column=1, sticky="ew", padx=5)
+
+        # Add content to the content frame
+        content_label = tk.Label(content_frame, text="Additional Content Area", bg="#e0e0e0")
+        content_label.pack(fill="x", expand=True, padx=10, pady=5)
+
+    def _build_middle_panel(self):
+        """
+        Builds the middle panel containing transport, playback, and config controls.
+        """
+        # AI-CHANGE: Changed grid row from 1 to 0 to fit the new layout in `_build_ui`
         middle = ttk.Frame(self)
         middle.grid(row=0, column=1, sticky="nsew")
-        self.columnconfigure(1, weight=0)
         middle.columnconfigure(0, weight=1)
-        self._build_middle_panel(middle)
 
-        # ----------------------------------------
-        # ---------- Right Panel: Sidebar 2
-        # ----------------------------------------
-        # ---------- Dynamic configuration controls
-        right = ttk.Labelframe(self, text="Dynamic Parameters")
-        right.grid(row=0, column=2, sticky="nsew", padx=5, pady=5)
-        self.root.columnconfigure(2, weight=1)
-        self._build_right_panel(right)
-
-        # ---------- UI layout ----------
-
-    def _build_middle_panel(self, parent: ttk.Frame):
-        """Builds the middle panel containing transport, playback, and config controls.
-
-        Args:
-            parent: The parent Tkinter frame.
-        """
         # ---------- Transport
-        transport = ttk.LabelFrame(parent, text="Transport")
+        transport = ttk.LabelFrame(middle, text="Transport")
         transport.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         for i in range(7):
             transport.columnconfigure(i, weight=1)
@@ -250,7 +294,7 @@ class UI(ttk.Frame):
         self.status.grid(row=1, column=0, columnspan=6, sticky="ew", padx=2)
 
         # ---------- Playback
-        pb = ttk.LabelFrame(parent, text="Playback")
+        pb = ttk.LabelFrame(middle, text="Playback")
         pb.grid(row=1, column=0, sticky="ew", pady=(0, 6))
         pb.columnconfigure(1, weight=1)
 
@@ -267,7 +311,7 @@ class UI(ttk.Frame):
                   orient="horizontal", command=lambda e: self._redraw_if_paused()).grid(row=1, column=1, sticky="ew", padx=4, pady=2)
 
         # ---------- Config
-        cfg = ttk.LabelFrame(parent, text="Config")
+        cfg = ttk.LabelFrame(middle, text="Config")
         cfg.grid(row=2, column=0, sticky="ew", pady=(0, 6))
         cfg.columnconfigure(1, weight=1)
 
@@ -284,9 +328,9 @@ class UI(ttk.Frame):
                         command=lambda: self._send_param("tracking-enabled", bool(self.track_var.get()))).grid(row=2, column=0, columnspan=2, sticky="w", padx=2, pady=2)
 
         # ---------- Data panel
-        data = ttk.LabelFrame(parent, text="Frame Data")
+        data = ttk.LabelFrame(middle, text="Frame Data")
         data.grid(row=3, column=0, sticky="nsew")
-        parent.rowconfigure(3, weight=1)
+        middle.rowconfigure(3, weight=1)
 
         self.tree = ttk.Treeview(data, columns=("id", "label", "conf", "bbox"), show="headings", height=12)
         for col, w in [("id", 50), ("label", 80), ("conf", 60), ("bbox", 180)]:
@@ -294,17 +338,19 @@ class UI(ttk.Frame):
             self.tree.column(col, width=w, anchor="center")
         self.tree.pack(fill="both", expand=True)
 
-    def _build_right_panel(self, right: ttk.LabelFrame):
-        """Builds the right panel with dynamic configuration controls.
-
-        Args:
-            right: The parent Tkinter Labelframe.
+    def _build_right_panel(self):
+        """
+        Builds the right panel with dynamic configuration controls.
         """
         # AI-THINKS:
         # The sliders for dynamic parameters are built here. Each slider's `command`
         # is a lambda that calls `_on_param_change` which in turn calls
         # `_send_param` and `_redraw_if_paused`. This ensures the UI updates
         # immediately as the user moves the slider.
+
+        # AI-CHANGE: Changed grid row from 1 to 0 to fit the new layout in `_build_ui`
+        right = ttk.Labelframe(self, text="Dynamic Parameters")
+        right.grid(row=0, column=2, sticky="nsew", padx=(6,0))
 
         # ---------- Min Detection Confidence Slider
         ttk.Label(right, text="Min. Detection Confidence:").pack(padx=5, pady=2, anchor="w")

@@ -4,3 +4,5 @@
 /.venv/
 /assets/
 /meta/
+/src/app/ui/app.log
+/src/app.log
