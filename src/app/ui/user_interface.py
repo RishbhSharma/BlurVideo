@@ -565,7 +565,10 @@ class UI(ttk.Frame):
             # Insert the path into the Listbox
             self.files_listbox.insert(tk.END, path)
 
-        # TODO: update the widget which will display video paths (note: see how we update frame data)
+        # TODO: extract this listbox updation functionality as a separate method which:
+        #   - resets list box
+        #   - puts paths
+        # for possibly better integration
 
         # AI-TRYEXCEPT:
         # Wrapped the `_get_info` call in a try-except to handle potential
