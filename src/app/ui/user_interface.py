@@ -26,8 +26,9 @@ processing to the `VideoProcessor` and `FrameProcessor` classes.
 """
 
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+from tkinter import filedialog, messagebox
 import tkinter.font as tkFont
+from tkinter.ttk import Frame, LabelFrame, Label, Checkbutton, Scale, Button, Combobox, Treeview
 from typing import Any, Dict, Optional
 
 import cv2
@@ -52,7 +53,7 @@ from app.utilities.logger import logger
 # ==============================================================================
 # SECTION: Main Application Class
 # ==============================================================================
-class UI(ttk.Frame):
+class UI(Frame):
     """The main application class for the Privacy Tool user interface.
 
     This class initializes and manages the Tkinter GUI, handling all user
@@ -110,7 +111,7 @@ class UI(ttk.Frame):
         self.after_id: Optional[str] = None
         self.fps: float = 30.0
         self.frame_count: int = 0
-        self._tk_image: Optional[ImageTk.PhotoImage] = None  # keep reference
+        self._tk_image: Optional[ImageTk.PhotoImage] = None
         self._last_scale: float = 1.0
         self._video_paths = None
 
@@ -132,7 +133,7 @@ class UI(ttk.Frame):
         self.min_tracker_conf_var = tk.DoubleVar(value=0.6)
         self.tracker_decay_rate_var = tk.DoubleVar(value=0.05)
 
-        self.build_menu()
+        self._build_menu()
 
         # Build UI
         self._build_ui()
@@ -141,7 +142,7 @@ class UI(ttk.Frame):
     # ==============================================================================
     # SECTION: UI Design
     # ==============================================================================
-    def build_menu(self):
+    def _build_menu(self):
         # Create a menu bar
         menubar = tk.Menu(self.root)
         self.root.config(menu=menubar)
@@ -177,87 +178,86 @@ class UI(ttk.Frame):
     def _build_ui(self):
         """Constructs the main UI layout and widgets."""
         # Configure the main grid for the root window
-        self.root.columnconfigure(0, weight=1)
-        self.root.rowconfigure(0, weight=0)  # Row for the top panel (fixed size)
-        self.root.rowconfigure(1, weight=1)  # Row for the main content (stretches)
-
-        # Build the top panel and place it in the root window's grid
-        self.build_top_panel()
-
-        # Place the main UI frame (`self`) into the root window's grid
         self.grid(row=1, column=0, sticky="nsew")
 
-        # Configure the grid for THIS frame (`self`)
-        self.rowconfigure(0, weight=3)  # Top row for main panels
-        self.rowconfigure(1, weight=1)  # Bottom row for new panels
-        self.columnconfigure(0, weight=4)  # Left Column
-        self.columnconfigure(1, weight=1)  # Middle Column
-        self.columnconfigure(2, weight=1)  # Right Column
+        self.root.rowconfigure(0, weight=3)  # Top row for main panels
+        self.root.rowconfigure(0, weight=0)  # Row for the top panel (fixed size)
+        self.root.rowconfigure(1, weight=1)  # Row for the main content (stretches)
+        self.root.rowconfigure(2, weight=1)  # Bottom row for new panels
 
+        self.root.columnconfigure(0, weight=4)  # Left Column
+        self.root.columnconfigure(1, weight=1)  # Middle Column
+        self.root.columnconfigure(2, weight=1)  # Right Column
+
+
+        # ################################################################################
+        #                   Middle: Video Panel, Middle Panel and Right side Panel
+        # ################################################################################
+        # Build the top panel and place it in the root window's grid
+        self._build_top_panel()
+
+        # ################################################################################
+        #                   Middle: Video Panel, Middle Panel and Right side Panel
+        # ################################################################################
+        self._build_video_panel()
+        self._build_middle_panel()
+        self._build_right_panel()
+
+        # ################################################################################
+        #                   Bottom: Wide and Right side Panel
+        # ################################################################################
+        self._build_bottom_left_panel()
+        self._build_bottom_right_panel()
+
+    def _build_bottom_right_panel(self):
+        right_bottom = LabelFrame(self, text="Bottom-Right Panel")
+        right_bottom.grid(row=1, column=2, sticky="nsew", padx=(6, 0))
+        Label(right_bottom, text="Content for later use.").pack(padx=5, pady=5)
+
+    def _build_bottom_left_panel(self):
+        # This panel now spans 2 columns to merge the left and middle bottom areas.
+        bottom_left = LabelFrame(self, text="Merged Bottom Panel")
+        bottom_left.grid(row=1, column=0, columnspan=2, sticky="ew", padx=(0, 6))
+        _label_merged_bottom = Label(bottom_left, text="This content spans two columns.")
+        _label_merged_bottom.grid(row=0, column=0, sticky="w", padx=5, pady=5)
+
+        # TODO: Wire this listbox to the UI via Application Manager
+        # TODO: On a second thought, set params of Video Processor via Application manager
+        listbox = tk.Listbox(
+            bottom_left,
+            listvariable=self.video_paths_var,
+            height=6,
+        )
+        # Use grid for the Listbox to allow stretching
+        listbox.grid(row=1, column=0, sticky="ew", padx=10, pady=10)
+        # Configure the grid to allow the Listbox to stretch
+        bottom_left.columnconfigure(0, weight=1)  # Allow the Listbox to expand
+        self.bottom_wide_panel = bottom_left
+        self.files_listbox = listbox
+
+    def _build_video_panel(self):
         # ################################################################################
         #                           VIDEO CANVAS AREA
         # ################################################################################
-        left = ttk.Frame(self)
+        left = Frame(self)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 6), pady=(0, 6))
-
         # --- MODIFICATION START ---
         # Configure the `left` frame's internal grid to have 2 rows
         # The canvas (row 0) gets more space than the new panel below it (row 1)
         left.rowconfigure(0, weight=5)
         left.rowconfigure(1, weight=1)
         left.columnconfigure(0, weight=1)
-
         self.canvas = tk.Canvas(left, bg="#222", highlightthickness=0)
         self.canvas.grid(row=0, column=0, sticky="nsew", pady=(0, 6))  # Add padding
-
         # ################################################################################
         #                           VIDEO SUB-PANEL
         # ################################################################################
-
         # Create the new panel below the canvas, inside the `left` frame
-        video_sub_panel = ttk.LabelFrame(left, text="Video Sub-Panel")
+        video_sub_panel = LabelFrame(left, text="Video Sub-Panel")
         video_sub_panel.grid(row=1, column=0, sticky="nsew")
-        ttk.Label(video_sub_panel, text="Additional video-related content.").pack(padx=5, pady=5)
+        Label(video_sub_panel, text="Additional video-related content.").pack(padx=5, pady=5)
 
-        # ################################################################################
-        #                   Top-Middle & Top-Right Panels
-        # ################################################################################
-        self._build_middle_panel()
-        self._build_right_panel()
-
-        # ################################################################################
-        #                           Bottom: Wide Panel
-        # ################################################################################
-        # This panel now spans 2 columns to merge the left and middle bottom areas.
-        merged_bottom = ttk.LabelFrame(self, text="Merged Bottom Panel")
-        merged_bottom.grid(row=1, column=0, columnspan=2, sticky="ew", padx=(0, 6))
-        _label_merged_bottom = ttk.Label(merged_bottom, text="This content spans two columns.")
-        _label_merged_bottom.grid(row=0, column=0, sticky="w", padx=5, pady=5)
-
-        listbox = tk.Listbox(
-            merged_bottom,
-            listvariable=self.video_paths_var,
-            height=6,
-        )
-
-        # Use grid for the Listbox to allow stretching
-        listbox.grid(row=1, column=0, sticky="ew", padx=10, pady=10)
-        # Configure the grid to allow the Listbox to stretch
-        merged_bottom.columnconfigure(0, weight=1)  # Allow the Listbox to expand
-
-        self.bottom_wide_panel = merged_bottom
-        self.files_listbox = listbox
-
-
-        # ################################################################################
-        #                           Bottom-Right Panel
-        # ################################################################################
-        right_bottom = ttk.LabelFrame(self, text="Bottom-Right Panel")
-        right_bottom.grid(row=1, column=2, sticky="nsew", padx=(6, 0))
-        ttk.Label(right_bottom, text="Content for later use.").pack(padx=5, pady=5)
-        # --- NEW/MODIFIED BOTTOM PANELS END ---
-
-    def build_top_panel(self):
+    def _build_top_panel(self):
         """Builds the top panel with icons and other content."""
         # AI-CHANGE:
         # This panel is now built as a single frame parented to `self.root`.
@@ -265,27 +265,27 @@ class UI(ttk.Frame):
         # main content area's layout logic.
 
         # Create a single top frame to hold both the icons and the content area
-        top_frame = ttk.Frame(self.root)
+        top_frame = Frame(self.root)
         top_frame.grid(row=0, column=0, sticky="ew", padx=5, pady=(5, 0))
         top_frame.columnconfigure(0, weight=0) # Icon panel column (fixed width)
         top_frame.columnconfigure(1, weight=1) # Content area column (stretches)
 
         # Create the icon panel inside the top_frame
-        icon_panel = ttk.Frame(top_frame)
+        icon_panel = Frame(top_frame)
         icon_panel.grid(row=0, column=0, sticky="w")
 
         # Create buttons with icons
-        icon_open = ttk.Button(icon_panel, text="📂", command=self.on_open)
+        icon_open = Button(icon_panel, text="📂", command=self.on_open)
         icon_open.pack(side="left", padx=(0, 6))
 
-        icon_preview = ttk.Button(icon_panel, text="👁")
+        icon_preview = Button(icon_panel, text="👁")
         icon_preview.pack(side="left", padx=(0, 6))
 
-        icon_run = ttk.Button(icon_panel, text="▶", command=self.on_play)
+        icon_run = Button(icon_panel, text="▶", command=self.on_play)
         icon_run.pack(side="left", padx=(0, 6))
 
         # Create the content frame next to the icon panel, inside top_frame
-        content_frame = ttk.Frame(top_frame)
+        content_frame = Frame(top_frame)
         content_frame.grid(row=0, column=1, sticky="ew", padx=5)
 
         # Add content to the content frame
@@ -297,58 +297,58 @@ class UI(ttk.Frame):
         Builds the middle panel containing transport, playback, and config controls.
         """
         # AI-CHANGE: Changed grid row from 1 to 0 to fit the new layout in `_build_ui`
-        middle = ttk.Frame(self)
+        middle = Frame(self)
         middle.grid(row=0, column=1, sticky="nsew")
         middle.columnconfigure(0, weight=1)
 
         # ---------- Transport
-        transport = ttk.LabelFrame(middle, text="Transport")
+        transport = LabelFrame(middle, text="Transport")
         transport.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         for i in range(7):
             transport.columnconfigure(i, weight=1)
 
-        ttk.Button(transport, text="Open 🎬", command=self.on_open).grid(row=0, column=0, padx=2, pady=4)
-        ttk.Button(transport, text="Play ▶️", command=self.on_play).grid(row=0, column=1, padx=2)
-        ttk.Button(transport, text="Pause ⏸️ ", command=self.on_pause).grid(row=0, column=2, padx=2)
-        ttk.Button(transport, text="Stop ⏹️ ", command=self.on_stop).grid(row=0, column=3, padx=2)
-        ttk.Button(transport, text="⏪", command=self.on_step_back).grid(row=0, column=4, padx=2)
-        ttk.Button(transport, text="⏩", command=self.on_step_forward).grid(row=0, column=5, padx=2)
-        self.status = ttk.Label(transport, text="No video")
+        Button(transport, text="Open 🎬", command=self.on_open).grid(row=0, column=0, padx=2, pady=4)
+        Button(transport, text="Play ▶️", command=self.on_play).grid(row=0, column=1, padx=2)
+        Button(transport, text="Pause ⏸️ ", command=self.on_pause).grid(row=0, column=2, padx=2)
+        Button(transport, text="Stop ⏹️ ", command=self.on_stop).grid(row=0, column=3, padx=2)
+        Button(transport, text="⏪", command=self.on_step_back).grid(row=0, column=4, padx=2)
+        Button(transport, text="⏩", command=self.on_step_forward).grid(row=0, column=5, padx=2)
+        self.status = Label(transport, text="No video")
         self.status.grid(row=1, column=0, columnspan=6, sticky="ew", padx=2)
 
         # ---------- Playback
-        pb = ttk.LabelFrame(middle, text="Playback")
+        pb = LabelFrame(middle, text="Playback")
         pb.grid(row=1, column=0, sticky="ew", pady=(0, 6))
         pb.columnconfigure(1, weight=1)
 
-        ttk.Label(pb, text="Speed").grid(row=0, column=0, sticky="w")
-        ttk.Scale(pb, from_=0.25, to=2.0, variable=self.speed_var, orient="horizontal").grid(row=0, column=1, sticky="ew", padx=4, pady=2)
+        Label(pb, text="Speed").grid(row=0, column=0, sticky="w")
+        Scale(pb, from_=0.25, to=2.0, variable=self.speed_var, orient="horizontal").grid(row=0, column=1, sticky="ew", padx=4, pady=2)
 
         # TODO: [A.I.]:
         # The 'Apply' button is not implemented as suggested in the original
         # comment. The scale command calls `_redraw_if_paused` directly.
         # This might cause performance issues if the user is rapidly
         # dragging the slider while paused on a large video.
-        ttk.Label(pb, text="Target height").grid(row=1, column=0, sticky="w")
-        ttk.Scale(pb, from_=MIN_TARGET_H, to=MAX_TARGET_H, variable=self.target_h_var,
+        Label(pb, text="Target height").grid(row=1, column=0, sticky="w")
+        Scale(pb, from_=MIN_TARGET_H, to=MAX_TARGET_H, variable=self.target_h_var,
                   orient="horizontal", command=lambda e: self._redraw_if_paused()).grid(row=1, column=1, sticky="ew", padx=4, pady=2)
 
         # ---------- Config
-        cfg = ttk.LabelFrame(middle, text="Config")
+        cfg = LabelFrame(middle, text="Config")
         cfg.grid(row=2, column=0, sticky="ew", pady=(0, 6))
         cfg.columnconfigure(2, weight=1)
 
-        ttk.Label(cfg, text="Blur").grid(row=0, column=0, sticky="w")
-        blur_slider = ttk.Scale(cfg, from_=1, to=100, variable=self.blur_kernel_var, orient="horizontal",
+        Label(cfg, text="Blur").grid(row=0, column=0, sticky="w")
+        blur_slider = Scale(cfg, from_=1, to=100, variable=self.blur_kernel_var, orient="horizontal",
                   command=lambda e: self._send_param("blur", int(self.blur_kernel_var.get())))
         blur_slider.grid(row=0, column=1, sticky="ew", padx=4, pady=2)
 
-        ttk.Label(cfg, text="Detection Model").grid(row=1, column=0, sticky="w")
-        model_dd = ttk.Combobox(cfg, textvariable=self.model_name_var, values=available_models, state="readonly")
+        Label(cfg, text="Detection Model").grid(row=1, column=0, sticky="w")
+        model_dd = Combobox(cfg, textvariable=self.model_name_var, values=available_models, state="readonly")
         model_dd.grid(row=1, column=1, sticky="ew", padx=4, pady=2)
         model_dd.bind("<<ComboboxSelected>>", lambda e: self._send_param("model", self.model_name_var.get()))
 
-        enable_tracking_checkbox = ttk.Checkbutton(
+        enable_tracking_checkbox = Checkbutton(
             cfg,
                     text="Enable Tracking",
                     variable=self.show_trackers_var,
@@ -358,7 +358,7 @@ class UI(ttk.Frame):
         )
         enable_tracking_checkbox.grid(row=2, column=0, columnspan=1, sticky="ew", padx=2, pady=2)
 
-        draw_bounding_boxes_checkbox = ttk.Checkbutton(cfg,
+        draw_bounding_boxes_checkbox = Checkbutton(cfg,
                                                        text="Draw Bounding Boxes",
                                                        variable=self.show_overlays_var,
                                                        command=lambda: self._send_param("draw-bboxes",
@@ -367,7 +367,7 @@ class UI(ttk.Frame):
                                                        )
         draw_bounding_boxes_checkbox.grid(row=2, column=1, columnspan=1, sticky="ew", padx=2, pady=2)
 
-        dummy_checkbox = ttk.Checkbutton(cfg,
+        dummy_checkbox = Checkbutton(cfg,
                                                        text="Dummy Checkbox",
                                                        #variable=self.draw_bbox_var,
                                                        #command=lambda: self._send_param("tracking-enabled",
@@ -377,21 +377,23 @@ class UI(ttk.Frame):
         dummy_checkbox.grid(row=2, column=2, columnspan=1, sticky="ew", padx=2, pady=2)
 
         # ---------- Data panel
-        data = ttk.LabelFrame(middle, text="Frame Data")
+        data = LabelFrame(middle, text="Frame Data")
         data.grid(row=3, column=0, sticky="nsew")
         middle.rowconfigure(3, weight=1)
 
-        self.tree = ttk.Treeview(data, columns=("id", "label", "conf", "bbox"), show="headings", height=12)
+        self.data_panel_tree = Treeview(data, 
+                                            columns=("id", "label", "conf", "bbox"), 
+                                            show="headings", height=12)
         for col, w in [("id", 50), ("label", 80), ("conf", 60), ("bbox", 180)]:
-            self.tree.heading(col, text=col)
-            self.tree.column(col, width=w, anchor="center")
-        self.tree.pack(fill="both", expand=True)
+            self.data_panel_tree.heading(col, text=col)
+            self.data_panel_tree.column(col, width=w, anchor="center")
+        self.data_panel_tree.pack(fill="both", expand=True)
 
     def _build_right_panel(self):
         """
         Builds the right panel with dynamic configuration controls.
         """
-        right = ttk.Labelframe(self, text="Dynamic Parameters")
+        right = LabelFrame(self, text="Dynamic Parameters")
         right.grid(row=0, column=2, sticky="nsew", padx=(6, 0))
 
         # We will use a counter to manage the rows in the grid
@@ -402,14 +404,14 @@ class UI(ttk.Frame):
         #
         # ********************************************************************************
         # Create a frame to hold the label and the info icon for this parameter
-        _frame_min_detection_confidence = ttk.Frame(right)
+        _frame_min_detection_confidence = Frame(right)
         _frame_min_detection_confidence.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
 
-        _label_min_detection_confidence = ttk.Label(_frame_min_detection_confidence,
+        _label_min_detection_confidence = Label(_frame_min_detection_confidence,
                                                     text="Min. Detection Confidence:")
         _label_min_detection_confidence.pack(side="left")
 
-        _info_label_min_detection_confidence = ttk.Label(_frame_min_detection_confidence,
+        _info_label_min_detection_confidence = Label(_frame_min_detection_confidence,
                                                          text=" 🛈 ",
                                                          foreground="blue",
                                                          cursor="hand2")
@@ -418,10 +420,10 @@ class UI(ttk.Frame):
         Tooltip(_info_label_min_detection_confidence,
                 text="Minimum confidence score required for a detection to be considered valid.")
 
-        ttk.Scale(right, from_=0.0, to=1.0, orient="horizontal", variable=self.min_detection_conf_var,
+        Scale(right, from_=0.0, to=1.0, orient="horizontal", variable=self.min_detection_conf_var,
                   command=lambda val: self._on_param_change("min_detection_conf", float(val))
                   ).grid(row=row_idx + 1, column=0, sticky="we", padx=5, pady=2)
-        ttk.Label(right, textvariable=self.min_detection_conf_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5,
+        Label(right, textvariable=self.min_detection_conf_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5,
                                                                         pady=2)
         row_idx += 3  # Move to the next block of widgets
 
@@ -429,54 +431,54 @@ class UI(ttk.Frame):
         # ********************************************************************************
         #
         # ********************************************************************************
-        label_frame2 = ttk.Frame(right)
+        label_frame2 = Frame(right)
         label_frame2.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
-        ttk.Label(label_frame2, text="Min. BBox IOU:").pack(side="left")
-        info_label2 = ttk.Label(label_frame2, text=" 🛈 ", foreground="blue", cursor="hand2")
+        Label(label_frame2, text="Min. BBox IOU:").pack(side="left")
+        info_label2 = Label(label_frame2, text=" 🛈 ", foreground="blue", cursor="hand2")
         info_label2.pack(side="left", padx=(2, 0))
         Tooltip(info_label2,
                 text="Intersection Over Union (IOU) value. It determines if a new detection belongs to an existing tracker.")
 
-        ttk.Scale(right, from_=0.0, to=1.0, orient="horizontal", variable=self.min_bbox_iou_var,
+        Scale(right, from_=0.0, to=1.0, orient="horizontal", variable=self.min_bbox_iou_var,
                   command=lambda val: self._on_param_change("min_bbox_iou", float(val))
                   ).grid(row=row_idx + 1, column=0, sticky="we", padx=5, pady=2)
-        ttk.Label(right, textvariable=self.min_bbox_iou_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5, pady=2)
+        Label(right, textvariable=self.min_bbox_iou_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5, pady=2)
         row_idx += 3  # Move to the next block of widgets
 
         # ---------- Max Trackers Slider
         # ********************************************************************************
         #
         # ********************************************************************************
-        label_frame3 = ttk.Frame(right)
+        label_frame3 = Frame(right)
         label_frame3.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
-        ttk.Label(label_frame3, text="Max Trackers:").pack(side="left")
-        info_label3 = ttk.Label(label_frame3, text=" 🛈 ", foreground="blue", cursor="hand2")
+        Label(label_frame3, text="Max Trackers:").pack(side="left")
+        info_label3 = Label(label_frame3, text=" 🛈 ", foreground="blue", cursor="hand2")
         info_label3.pack(side="left", padx=(2, 0))
         Tooltip(info_label3, text="The maximum number of objects the tracker can follow at any one time.")
 
         # TODO: make sure value stays integer, make self._on_param_change take another argument for original Tk variable
-        ttk.Scale(right, from_=1, to=100, orient="horizontal", variable=self.max_trackers_var,
+        Scale(right, from_=1, to=100, orient="horizontal", variable=self.max_trackers_var,
                   command=lambda val: self._on_param_change("max_trackers", int(float(val)))
                   ).grid(row=row_idx + 1, column=0, sticky="we", padx=5, pady=2)
-        ttk.Label(right, textvariable=self.max_trackers_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5, pady=2)
+        Label(right, textvariable=self.max_trackers_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5, pady=2)
         row_idx += 3  # Move to the next block of widgets
 
         # ---------- Min Tracker Confidence
         # ********************************************************************************
         #
         # ********************************************************************************
-        label_frame4 = ttk.Frame(right)
+        label_frame4 = Frame(right)
         label_frame4.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
-        ttk.Label(label_frame4, text="Min. Tracker Confidence:").pack(side="left")
-        info_label4 = ttk.Label(label_frame4, text=" 🛈 ", foreground="blue", cursor="hand2")
+        Label(label_frame4, text="Min. Tracker Confidence:").pack(side="left")
+        info_label4 = Label(label_frame4, text=" 🛈 ", foreground="blue", cursor="hand2")
         info_label4.pack(side="left", padx=(2, 0))
         Tooltip(info_label4,
                 text="A tracker is removed if its confidence drops below this value. Confidence decreases when an object is not detected in subsequent frames.")
 
-        ttk.Scale(right, from_=0.0, to=1.0, orient="horizontal", variable=self.min_tracker_conf_var,
+        Scale(right, from_=0.0, to=1.0, orient="horizontal", variable=self.min_tracker_conf_var,
                   command=lambda val: self._on_param_change("min_tracker_conf", float(val))
                   ).grid(row=row_idx + 1, column=0, sticky="we", padx=5, pady=2)
-        ttk.Label(right, textvariable=self.min_tracker_conf_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5,
+        Label(right, textvariable=self.min_tracker_conf_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5,
                                                                       pady=2)
         row_idx += 3  # Move to the next block of widgets
 
@@ -484,18 +486,18 @@ class UI(ttk.Frame):
         # ********************************************************************************
         #
         # ********************************************************************************
-        label_frame5 = ttk.Frame(right)
+        label_frame5 = Frame(right)
         label_frame5.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
-        ttk.Label(label_frame5, text="Tracker Decay Rate:").pack(side="left")
-        info_label5 = ttk.Label(label_frame5, text=" 🛈 ", foreground="blue", cursor="hand2")
+        Label(label_frame5, text="Tracker Decay Rate:").pack(side="left")
+        info_label5 = Label(label_frame5, text=" 🛈 ", foreground="blue", cursor="hand2")
         info_label5.pack(side="left", padx=(2, 0))
         Tooltip(info_label5,
                 text="The rate at which a tracker's confidence decreases when its object is not detected in a frame.")
 
-        ttk.Scale(right, from_=0.0, to=0.2, orient="horizontal", variable=self.tracker_decay_rate_var,
+        Scale(right, from_=0.0, to=0.2, orient="horizontal", variable=self.tracker_decay_rate_var,
                   command=lambda val: self._on_param_change("tracker_decay_rate", float(val))
                   ).grid(row=row_idx + 1, column=0, sticky="we", padx=5, pady=2)
-        ttk.Label(right, textvariable=self.tracker_decay_rate_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5,
+        Label(right, textvariable=self.tracker_decay_rate_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5,
                                                                         pady=2)
         row_idx += 3  # Move to the next block of widgets
 
@@ -791,14 +793,14 @@ class UI(ttk.Frame):
         except Exception:
             rows = []
             logger.exception("An unexpected error occurred while updating the data panel.")
-        self.tree.delete(*self.tree.get_children())
+        self.data_panel_tree.delete(*self.data_panel_tree.get_children())
         for det in rows:
             bbox = det.get("bbox")
             if bbox and len(bbox) == 4:
                 bbox_str = f"({bbox[0]:.0f},{bbox[1]:.0f})-({bbox[2]:.0f},{bbox[3]:.0f})"
             else:
                 bbox_str = ""
-            self.tree.insert("", "end", values=(
+            self.data_panel_tree.insert("", "end", values=(
                 det.get("id", ""),
                 det.get("label", ""),
                 f'{det.get("conf", 0.0):.2f}' if "conf" in det else "",
