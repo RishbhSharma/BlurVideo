@@ -95,7 +95,6 @@ class UI(ttk.Frame):
         # It's a reasonable default, but a user could potentially want to
         # load a video first and then choose the model. This design makes
         # the model selection a real-time parameter change.
-        # TODO: this should open as a list, in open_video method
         self.application_interface = app_manager
 
         self.root = tk.Tk()
@@ -113,6 +112,7 @@ class UI(ttk.Frame):
         self.frame_count: int = 0
         self._tk_image: Optional[ImageTk.PhotoImage] = None  # keep reference
         self._last_scale: float = 1.0
+        self._video_paths = None
 
         # ======================================================================
         # SECTION: Tkinter Variables for UI State
@@ -123,6 +123,7 @@ class UI(ttk.Frame):
         self.model_name_var = tk.StringVar(value=available_models[0])
         self.show_trackers_var = tk.BooleanVar(value=True)
         self.show_overlays_var = tk.BooleanVar(value=True)
+        self.video_paths_var = tk.StringVar(value=None)
 
         # Tk variables for dynamic configuration
         self.min_detection_conf_var = tk.DoubleVar(value=0.25)
@@ -193,9 +194,9 @@ class UI(ttk.Frame):
         self.columnconfigure(1, weight=1)  # Middle Column
         self.columnconfigure(2, weight=1)  # Right Column
 
-        # ----------------------------------------
-        # ---------- Top-Left: Video Canvas Area
-        # ----------------------------------------
+        # ################################################################################
+        #                           VIDEO CANVAS AREA
+        # ################################################################################
         left = ttk.Frame(self)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 6), pady=(0, 6))
 
@@ -209,32 +210,48 @@ class UI(ttk.Frame):
         self.canvas = tk.Canvas(left, bg="#222", highlightthickness=0)
         self.canvas.grid(row=0, column=0, sticky="nsew", pady=(0, 6))  # Add padding
 
+        # ################################################################################
+        #                           VIDEO SUB-PANEL
+        # ################################################################################
+
         # Create the new panel below the canvas, inside the `left` frame
         video_sub_panel = ttk.LabelFrame(left, text="Video Sub-Panel")
         video_sub_panel.grid(row=1, column=0, sticky="nsew")
         ttk.Label(video_sub_panel, text="Additional video-related content.").pack(padx=5, pady=5)
-        # --- MODIFICATION END ---
 
-        # ----------------------------------------
-        # ---------- Top-Middle & Top-Right Panels
-        # ----------------------------------------
+        # ################################################################################
+        #                   Top-Middle & Top-Right Panels
+        # ################################################################################
         self._build_middle_panel()
         self._build_right_panel()
 
-        # --- NEW/MODIFIED BOTTOM PANELS START ---
-        # ----------------------------------------
-        # ---------- Merged Bottom Panel
-        # ----------------------------------------
-        # --- MODIFICATION START ---
+        # ################################################################################
+        #                           Bottom: Wide Panel
+        # ################################################################################
         # This panel now spans 2 columns to merge the left and middle bottom areas.
         merged_bottom = ttk.LabelFrame(self, text="Merged Bottom Panel")
-        merged_bottom.grid(row=1, column=0, columnspan=2, sticky="nsew", padx=(0, 6))
-        ttk.Label(merged_bottom, text="This content spans two columns.").pack(padx=5, pady=5)
-        # --- MODIFICATION END ---
+        merged_bottom.grid(row=1, column=0, columnspan=2, sticky="ew", padx=(0, 6))
+        _label_merged_bottom = ttk.Label(merged_bottom, text="This content spans two columns.")
+        _label_merged_bottom.grid(row=0, column=0, sticky="w", padx=5, pady=5)
 
-        # ----------------------------------------
-        # ---------- Bottom-Right Panel
-        # ----------------------------------------
+        listbox = tk.Listbox(
+            merged_bottom,
+            listvariable=self.video_paths_var,
+            height=6,
+        )
+
+        # Use grid for the Listbox to allow stretching
+        listbox.grid(row=1, column=0, sticky="ew", padx=10, pady=10)
+        # Configure the grid to allow the Listbox to stretch
+        merged_bottom.columnconfigure(0, weight=1)  # Allow the Listbox to expand
+
+        self.bottom_wide_panel = merged_bottom
+        self.files_listbox = listbox
+
+
+        # ################################################################################
+        #                           Bottom-Right Panel
+        # ################################################################################
         right_bottom = ttk.LabelFrame(self, text="Bottom-Right Panel")
         right_bottom.grid(row=1, column=2, sticky="nsew", padx=(6, 0))
         ttk.Label(right_bottom, text="Content for later use.").pack(padx=5, pady=5)
@@ -381,13 +398,25 @@ class UI(ttk.Frame):
         row_idx = 0
 
         # ---------- Min Detection Confidence Slider
+        # ********************************************************************************
+        #
+        # ********************************************************************************
         # Create a frame to hold the label and the info icon for this parameter
-        label_frame1 = ttk.Frame(right)
-        label_frame1.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
-        ttk.Label(label_frame1, text="Min. Detection Confidence:").pack(side="left")
-        info_label1 = ttk.Label(label_frame1, text=" i ", foreground="blue", cursor="hand2")
-        info_label1.pack(side="left", padx=(2, 0))
-        Tooltip(info_label1, text="Minimum confidence score required for a detection to be considered valid.")
+        _frame_min_detection_confidence = ttk.Frame(right)
+        _frame_min_detection_confidence.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
+
+        _label_min_detection_confidence = ttk.Label(_frame_min_detection_confidence,
+                                                    text="Min. Detection Confidence:")
+        _label_min_detection_confidence.pack(side="left")
+
+        _info_label_min_detection_confidence = ttk.Label(_frame_min_detection_confidence,
+                                                         text=" 🛈 ",
+                                                         foreground="blue",
+                                                         cursor="hand2")
+        _info_label_min_detection_confidence.pack(side="left", padx=(2, 0))
+
+        Tooltip(_info_label_min_detection_confidence,
+                text="Minimum confidence score required for a detection to be considered valid.")
 
         ttk.Scale(right, from_=0.0, to=1.0, orient="horizontal", variable=self.min_detection_conf_var,
                   command=lambda val: self._on_param_change("min_detection_conf", float(val))
@@ -397,10 +426,13 @@ class UI(ttk.Frame):
         row_idx += 3  # Move to the next block of widgets
 
         # ---------- Min BBox IOU Slider
+        # ********************************************************************************
+        #
+        # ********************************************************************************
         label_frame2 = ttk.Frame(right)
         label_frame2.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
         ttk.Label(label_frame2, text="Min. BBox IOU:").pack(side="left")
-        info_label2 = ttk.Label(label_frame2, text=" i ", foreground="blue", cursor="hand2")
+        info_label2 = ttk.Label(label_frame2, text=" 🛈 ", foreground="blue", cursor="hand2")
         info_label2.pack(side="left", padx=(2, 0))
         Tooltip(info_label2,
                 text="Intersection Over Union (IOU) value. It determines if a new detection belongs to an existing tracker.")
@@ -412,13 +444,17 @@ class UI(ttk.Frame):
         row_idx += 3  # Move to the next block of widgets
 
         # ---------- Max Trackers Slider
+        # ********************************************************************************
+        #
+        # ********************************************************************************
         label_frame3 = ttk.Frame(right)
         label_frame3.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
         ttk.Label(label_frame3, text="Max Trackers:").pack(side="left")
-        info_label3 = ttk.Label(label_frame3, text=" i ", foreground="blue", cursor="hand2")
+        info_label3 = ttk.Label(label_frame3, text=" 🛈 ", foreground="blue", cursor="hand2")
         info_label3.pack(side="left", padx=(2, 0))
         Tooltip(info_label3, text="The maximum number of objects the tracker can follow at any one time.")
 
+        # TODO: make sure value stays integer, make self._on_param_change take another argument for original Tk variable
         ttk.Scale(right, from_=1, to=100, orient="horizontal", variable=self.max_trackers_var,
                   command=lambda val: self._on_param_change("max_trackers", int(float(val)))
                   ).grid(row=row_idx + 1, column=0, sticky="we", padx=5, pady=2)
@@ -426,10 +462,13 @@ class UI(ttk.Frame):
         row_idx += 3  # Move to the next block of widgets
 
         # ---------- Min Tracker Confidence
+        # ********************************************************************************
+        #
+        # ********************************************************************************
         label_frame4 = ttk.Frame(right)
         label_frame4.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
         ttk.Label(label_frame4, text="Min. Tracker Confidence:").pack(side="left")
-        info_label4 = ttk.Label(label_frame4, text=" i ", foreground="blue", cursor="hand2")
+        info_label4 = ttk.Label(label_frame4, text=" 🛈 ", foreground="blue", cursor="hand2")
         info_label4.pack(side="left", padx=(2, 0))
         Tooltip(info_label4,
                 text="A tracker is removed if its confidence drops below this value. Confidence decreases when an object is not detected in subsequent frames.")
@@ -442,10 +481,13 @@ class UI(ttk.Frame):
         row_idx += 3  # Move to the next block of widgets
 
         # ---------- Tracker Decay Rate
+        # ********************************************************************************
+        #
+        # ********************************************************************************
         label_frame5 = ttk.Frame(right)
         label_frame5.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
         ttk.Label(label_frame5, text="Tracker Decay Rate:").pack(side="left")
-        info_label5 = ttk.Label(label_frame5, text=" i ", foreground="blue", cursor="hand2")
+        info_label5 = ttk.Label(label_frame5, text=" 🛈 ", foreground="blue", cursor="hand2")
         info_label5.pack(side="left", padx=(2, 0))
         Tooltip(info_label5,
                 text="The rate at which a tracker's confidence decreases when its object is not detected in a frame.")
@@ -479,38 +521,51 @@ class UI(ttk.Frame):
         #       STORE IT INTO LIST OF SESSIONS
         # SET FIRST SESSION AS CURRENT SESSION
         """Handles the 'Open' button action, prompting the user for a video file."""
-        path = filedialog.askopenfilename(
+        _video_paths = filedialog.askopenfilenames(
             title="Open MP4",
             filetypes=[("MP4 files", "*.mp4"), ("All files", "*.*")],
             initialdir="/home/rishbh/Videos/"
         )
-        if not path:
+
+        if not _video_paths:
             return
 
         # AI-TRYEXCEPT:
         # Added a more specific try-except block to handle file operations.
         # The `AttributeError` check is good, but a `FileNotFoundError` or other
         # file-related exceptions are also plausible.
-        ok = False
-        try:
-            ok = self.application_interface.add_video_session(path, available_models[0], config={})
-            # ok = self.application_interface.open_video(path)
-        except AttributeError:
-            messagebox.showerror("Error", "application_interface.open_video(path) not implemented")
-            logger.exception("The open_video method is missing from the VideoProcessor class.")
-            return
-        except FileNotFoundError:
-            messagebox.showerror("Error", f"File not found: {path}")
-            logger.exception(f"File not found: {path}")
-            return
-        except Exception:
-            messagebox.showerror("Error", f"Failed to open video file: {path}")
-            logger.exception("An unexpected error occurred while opening the video.")
-            return
 
-        if not ok:
-            messagebox.showerror("Error", f"Failed to open: {path}")
-            return
+        self._video_paths = _video_paths
+        # Clear the Listbox before updating
+        self.files_listbox.delete(0, tk.END)
+
+        for path in _video_paths:
+            ok = False
+            try:
+                ok = self.application_interface.add_video_session(path,
+                                                                  available_models[0],
+                                                                  config={})
+            except AttributeError:
+                messagebox.showerror("Error", "application_interface.open_video(path) not implemented")
+                logger.exception("The open_video method is missing from the VideoProcessor class.")
+                return
+            except FileNotFoundError:
+                messagebox.showerror("Error", f"File not found: {path}")
+                logger.exception(f"File not found: {path}")
+                return
+            except Exception:
+                messagebox.showerror("Error", f"Failed to open video file: {path}")
+                logger.exception("An unexpected error occurred while opening the video.")
+                return
+
+            if not ok:
+                messagebox.showerror("Error", f"Failed to open: {path}")
+                return
+
+            # Insert the path into the Listbox
+            self.files_listbox.insert(tk.END, path)
+
+        # TODO: update the widget which will display video paths (note: see how we update frame data)
 
         # AI-TRYEXCEPT:
         # Wrapped the `_get_info` call in a try-except to handle potential
@@ -519,7 +574,7 @@ class UI(ttk.Frame):
             info = self._get_info()
             self.fps = info.get("fps", 30.0) or 30.0
             self.frame_count = info.get("frame_count", 0) or 0
-            self.status.config(text=f"{path.split('/')[-1]} | {self.frame_count} frames @ {self.fps:.2f} fps")
+            self.status.config(text=f"{_video_paths[0].split('/')[-1]} | {self.frame_count} frames @ {self.fps:.2f} fps")
         except Exception:
             logger.exception("Could not retrieve video information.")
             self.status.config(text=f"{path.split('/')[-1]} | Info not available")
