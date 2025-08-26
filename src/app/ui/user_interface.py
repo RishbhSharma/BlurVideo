@@ -246,7 +246,7 @@ class UI(Frame):
         # Use grid for the Listbox to allow stretching
         listbox.grid(row=1, column=0, sticky="ew", padx=10, pady=10)
 
-        listbox.bind("<<ListboxSelect>>", self._on_session_change)
+        listbox.bind("<<ListboxSelect>>", self.on_session_change)
         # Configure the grid to allow the Listbox to stretch
         bottom_left.columnconfigure(0, weight=1)  # Allow the Listbox to expand
         self.bottom_wide_panel = bottom_left
@@ -609,22 +609,6 @@ class UI(Frame):
             logger.exception("An error occurred while trying to read and display the first frame.")
             messagebox.showerror("Error", "Failed to load the first frame.")
 
-    def _load_video_metadata(self, path):
-        # AI-TRYEXCEPT:
-        # Wrapped the `_get_info` call in a try-except to handle potential
-        # failures in retrieving video metadata.
-        try:
-            info = self._get_info()
-            self.fps = info.get("fps", 30.0) or 30.0
-            self.frame_count = info.get("frame_count", 0) or 0
-            self.status.config(
-                text=f"{path.split('/')[-1]} | {self.frame_count} frames @ {self.fps:.2f} fps")
-        except Exception:
-            logger.exception("Could not retrieve video information.")
-            self.status.config(text=f"{path.split('/')[-1]} | Info not available")
-            self.fps = 30.0
-            self.frame_count = 0
-
     def on_play(self) -> None:
         """Starts video playback."""
         if self.playing:
@@ -668,11 +652,7 @@ class UI(Frame):
         # AI-TRYEXCEPT:
         # Added try/except for stepping forward.
         try:
-            frame = self.get_next_frame()
-            if frame is not None:
-                self._show_frame(frame)
-                self._update_frame_data_panel()
-                self._update_status()
+            self._update_display_and_ui()
         except Exception:
             logger.exception("An error occurred while stepping forward one frame.")
             messagebox.showerror("Error", "Failed to step forward.")
@@ -688,14 +668,51 @@ class UI(Frame):
                 return
             prev_idx = max(idx - 2, 0)  # -2 because next read advances by 1
             self._seek_to(prev_idx)
-            frame = self.get_next_frame()
-            if frame is not None:
-                self._show_frame(frame)
-                self._update_frame_data_panel()
-                self._update_status()
+            self._update_display_and_ui()
         except Exception:
             logger.exception("An error occurred while stepping back one frame.")
             messagebox.showerror("Error", "Failed to step back.")
+
+    def on_session_change(self, event):
+        # TODO: some of this got to be in App MAnager...
+        # Refer to https://gemini.google.com/gem/learning-coach/6691bf39bc0494e6
+        current_video_path = self.app_manager.current_session.video_processor.video_path
+        current_session_config = self._get_video_session_variables()
+
+        index = self.files_listbox.curselection()[0]
+        next_video_path = self.files_listbox.get(index)
+
+        self._video_session_config_vars[current_video_path] = current_session_config
+
+        if self.app_manager.switch_session(next_video_path):
+            self._load_video_metadata(next_video_path)
+            try:
+                video_config = self._video_session_config_vars[next_video_path]
+                self._set_video_session_variables(video_config)
+            except KeyError:
+                pass
+
+            # Show first frame paused
+            self.on_stop() # TODO: Necessary? probably yes
+            self._seek_to(0)
+
+            # AI-TRYEXCEPT:
+            # Added try/except for frame fetching, as it's a plausible failure point.
+            try:
+                self._update_display_and_ui()
+            except Exception:
+                logger.exception("An error occurred while trying to read and display the first frame.")
+                messagebox.showerror("Error", "Failed to load the first frame.")
+
+    def _update_display_and_ui(self):
+        frame = self.get_next_frame()
+        if frame is not None:
+            self._show_frame(frame)
+            self._update_frame_data_panel()
+            self._update_status()
+        else:
+            messagebox.showwarning("Warning", "Could not read first frame.")
+            logger.warning("Could not read the first frame after opening the video.")
 
     # ==========================================================================
     # SECTION: Playback Loop and Frame Handling
@@ -734,6 +751,22 @@ class UI(Frame):
     # ==========================================================================
     # SECTION: Video Display and Overlays
     # ==========================================================================
+
+    def _load_video_metadata(self, path):
+        # AI-TRYEXCEPT:
+        # Wrapped the `_get_info` call in a try-except to handle potential
+        # failures in retrieving video metadata.
+        try:
+            info = self._get_info()
+            self.fps = info.get("fps", 30.0) or 30.0
+            self.frame_count = info.get("frame_count", 0) or 0
+            self.status.config(
+                text=f"{path.split('/')[-1]} | {self.frame_count} frames @ {self.fps:.2f} fps")
+        except Exception:
+            logger.exception("Could not retrieve video information.")
+            self.status.config(text=f"{path.split('/')[-1]} | Info not available")
+            self.fps = 30.0
+            self.frame_count = 0
 
     def _show_frame(self, frame_bgr: Any) -> None:
         """Displays a frame on the canvas, resizing it and adding overlays.
@@ -829,16 +862,16 @@ class UI(Frame):
                 bbox_str,
             ))
 
+    # ==========================================================================
+    # SECTION: Helper Methods for VideoProcessor Communication
+    # ==========================================================================
+
     def _update_status(self) -> None:
         """Updates the status label with the current frame information."""
         idx = self._current_index()
         if idx is None:
             return
         self.status.config(text=f"frame {idx+1}/{self.frame_count} @ {self.fps:.2f} fps")
-
-    # ==========================================================================
-    # SECTION: Helper Methods for VideoProcessor Communication
-    # ==========================================================================
 
     def _seek_to(self, frame_idx: int) -> None:
         """Seeks the video stream to a specific frame index.
@@ -928,44 +961,6 @@ class UI(Frame):
             pass
         except Exception:
             logger.exception(f"An unexpected error occurred while setting parameter '{name}'.")
-
-    def _on_session_change(self, event):
-        # TODO: some of this got to be in App MAnager...
-        # Refer to https://gemini.google.com/gem/learning-coach/6691bf39bc0494e6
-        current_video_path = self.app_manager.current_session.video_processor.video_path
-        current_session_config = self._get_video_session_variables()
-
-        index = self.files_listbox.curselection()[0]
-        next_video_path = self.files_listbox.get(index)
-
-        self._video_session_config_vars[current_video_path] = current_session_config
-
-        if self.app_manager.switch_session(next_video_path):
-            self._load_video_metadata(next_video_path)
-            try:
-                video_config = self._video_session_config_vars[next_video_path]
-                self._set_video_session_variables(video_config)
-            except KeyError:
-                pass
-
-            # Show first frame paused
-            self.on_stop() # TODO: Necessary? probably yes
-            self._seek_to(0)
-
-            # AI-TRYEXCEPT:
-            # Added try/except for frame fetching, as it's a plausible failure point.
-            try:
-                frame = self.get_next_frame()
-                if frame is not None:
-                    self._show_frame(frame)
-                    self._update_frame_data_panel()
-                    self._update_status()
-                else:
-                    messagebox.showwarning("Warning", "Could not read first frame.")
-                    logger.warning("Could not read the first frame after opening the video.")
-            except Exception:
-                logger.exception("An error occurred while trying to read and display the first frame.")
-                messagebox.showerror("Error", "Failed to load the first frame.")
 
     def get_next_frame(self):
         return self.app_manager.get_current_processor().get_next_processed_frame()
