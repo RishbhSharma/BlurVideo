@@ -282,13 +282,8 @@ class FrameProcessor:
     # ==============================================================================
     @staticmethod
     def _to_odd(k: int) -> int:
-        """Ensures an integer is odd and at least 1, for use in a blur kernel.
-
-        Args:
-            k: The integer value.
-
-        Returns:
-            The nearest odd integer >= 1.
+        """
+        Ensures an integer is odd and at least 1, for use in a blur kernel.
         """
         k = max(int(k), 1)
         if k % 2 == 0:
@@ -304,22 +299,20 @@ class FrameProcessor:
         """
         logger.debug(f"{self}: Changing parameter '{name}' to value: {value}")
 
-        # AI-TRYEXCEPT
         try:
             if name == "blur":
                 self.set_blur_kernel(value)
-            # TODO: [A.I.]: This part of the logic assumes that any other parameter
-            # belongs to the tracking handler. This is a fragile design and
-            # should be refactored into a more explicit mapping.
-            elif name in ("tracker_decay_rate",
-                          "min_bbox_iou,",
+
+            if name in ("tracker_decay_rate",
+                          "min_bbox_iou",
                           "min_tracker_conf",
                           "max_trackers",):
                 self.tracking_handler.set_param(name, value)
-            else:
-                logger.warning(f"Attempted to set an unknown parameter: '{name}'")
+                return
+
+            logger.warning(f"Attempted to set an unknown parameter: '{name}'")
         except Exception:
-            logger.exception(f"An unexpected error occurred while setting parameter '{name}'.")
+            logger.exception(f"Something went wrong while setting parameter '{name}'.")
 
     def __repr__(self) -> str:
         """Provides a developer-friendly string representation of the object."""

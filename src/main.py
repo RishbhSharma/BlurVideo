@@ -1,16 +1,16 @@
 # src/main.py
 
+from app.components.application_manager import ApplicationManager
 from app.ui.user_interface import UI
 
+
 def main():
-    """
-    Main function to initialize and run the application.
-    """
+    # The application manager is the new central hub
+    app_manager = ApplicationManager()
 
-    # Instantiate the UserInterface, passing the VideoProcessor to it.
-    ui = UI()
+    # We pass the manager to the UI so it can communicate with it
+    ui = UI(app_manager)
 
-    # Start the application
     ui.run()
 
 

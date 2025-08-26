@@ -15,6 +15,7 @@
 #   AI-TRYEXCEPT: Newly added or refined try/except blocks.
 #   AI-CHANGE: Non-trivial code edits (bug fixes, safety guards, etc.).
 # ==============================================================================
+import sys
 
 import cv2
 import numpy as np
@@ -22,7 +23,7 @@ import logging
 from typing import Any, Dict, Optional, Union, Tuple
 
 from app.utilities.logger import logger
-from app.utilities.config import output_file
+from app.utilities.config import output_file, video_path
 from app.processing.frame_processor import FrameProcessor
 
 # AI-CHANGE: Using standard logging for consistency.
@@ -50,7 +51,7 @@ class VideoProcessor:
         frame_count (int): The total number of frames in the video.
     """
 
-    def __init__(self, detection_model_name: str):
+    def __init__(self, detection_model_name: str, config: dict):
         """Initializes the VideoProcessor with a detection model.
 
         Args:
@@ -60,15 +61,30 @@ class VideoProcessor:
         # AI-THINKS
         # Initializing attributes to None or a default value is good practice
         # to ensure the object is in a clean, defined state.
-        self.video_reader: Optional[cv2.VideoCapture] = None
-        self.frame_processor: FrameProcessor = FrameProcessor(detection_model_name)
-        self.video_writer: Optional[cv2.VideoWriter] = None
-        self.frame_width: int = 0
-        self.frame_height: int = 0
-        self.fps: float = 30.0
-        self.frame_count: int = 0
-        # TODO: [A.I.]: Consider adding a lock mechanism if this class will be
+
+        if config:
+            self.load_config(config)
+        else:
+            self.video_reader: Optional[cv2.VideoCapture] = None
+            self.detection_model_name = detection_model_name
+            self.frame_processor: FrameProcessor = FrameProcessor(detection_model_name)
+            self.video_writer: Optional[cv2.VideoWriter] = None
+            self.frame_width: int = 0
+            self.frame_height: int = 0
+            self.fps: float = 30.0
+            self.frame_count: int = 0
+            self.video_path = None
+        # [A.I.]: Consider adding a lock mechanism if this class will be
         # used in a multi-threaded or multi-process environment.
+        # Maybe not
+
+    def load_config(self, config):
+        try:
+            for param, value in config.items():
+                setattr(self, param, value)
+        except AttributeError:
+            logger.exception(f"Fatal error while loading parameters. Attribute {param} not found.")
+            sys.exit(-1)
 
     def open_video(self, path: str) -> bool:
         """Opens a video file and initializes its properties.
@@ -80,7 +96,6 @@ class VideoProcessor:
             True if the video was opened successfully, False otherwise.
         """
         logger.info(f"Opening video file: {path}")
-
         # AI-TRYEXCEPT
         try:
             if self.video_reader and self.video_reader.isOpened():
@@ -92,6 +107,8 @@ class VideoProcessor:
             if not self.video_reader.isOpened():
                 logger.error("Error: Could not open video file.")
                 return False
+
+            self.video_path = path
 
             self.frame_width = int(self.video_reader.get(cv2.CAP_PROP_FRAME_WIDTH)) or 0
             self.frame_height = int(self.video_reader.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 0
@@ -155,6 +172,7 @@ class VideoProcessor:
             name: The name of the parameter.
             value: The new value for the parameter.
         """
+        # TODO: This line could sure use a decorator
         logger.debug(f"{self}: Changing parameter '{name}' to value = {value}")
         # AI-TRYEXCEPT
         try:
@@ -164,11 +182,13 @@ class VideoProcessor:
             if name == 'tracking-enabled':
                 logger.info(f"Enable Tracking set to {bool(value)}.")
                 self.frame_processor.tracking_enabled = bool(value)
-            # TODO: [A.I.]: This part of the logic assumes that if a parameter is not
-            # a 'model' or 'tracking-enabled', it belongs to the frame_processor.
-            # This is a bit of a leaky abstraction. Consider a more explicit
-            # parameter mapping or a separate method for frame_processor params.
-            if hasattr(self.frame_processor, 'set_param'):
+            if name == 'draw-bboxes':
+                self.frame_processor.draw_bboxes = bool(value)
+            if name in ("tracker_decay_rate",
+                        "min_bbox_iou",
+                        "min_tracker_conf",
+                        "max_trackers",
+                        "blur"):
                 self.frame_processor.set_param(name, value)
         except Exception:
             logger.exception(f"set_param failed for {name}={value}")
@@ -267,6 +287,12 @@ class VideoProcessor:
             self.video_writer.release()
             self.video_writer = None
 
+
     def __repr__(self) -> str:
         """Provides a developer-friendly string representation of the object."""
         return f"VideoProcessor(file_open={self.video_reader is not None}, fps={self.fps})"
+
+    # TODO: Implement this, this should return a dict of widget values and settings etc, for app manager->UI
+    # NOTE: This might not be how it's supposed to work, widgets can be configured in UI
+    def get_current_params(self):
+        pass
