@@ -95,6 +95,7 @@ class ApplicationManager:
 
     def set_param(self, name: str, value: Any):
         """Updates a parameter on the current session and its VideoProcessor."""
+        logger.debug(f"{self}: Changing parameter '{name}' to value = {value}")
         if self.current_session:
             # Pass the command to the active VideoProcessor
             self.current_session.video_processor.set_param(name, value)

@@ -172,6 +172,7 @@ class VideoProcessor:
             name: The name of the parameter.
             value: The new value for the parameter.
         """
+        # TODO: This line could sure use a decorator
         logger.debug(f"{self}: Changing parameter '{name}' to value = {value}")
         # AI-TRYEXCEPT
         try:
@@ -291,5 +292,7 @@ class VideoProcessor:
         """Provides a developer-friendly string representation of the object."""
         return f"VideoProcessor(file_open={self.video_reader is not None}, fps={self.fps})"
 
+    # TODO: Implement this, this should return a dict of widget values and settings etc, for app manager->UI
+    # NOTE: This might not be how it's supposed to work, widgets can be configured in UI
     def get_current_params(self):
         pass

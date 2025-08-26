@@ -61,7 +61,7 @@ class UI(Frame):
     to a `VideoProcessor` instance.
 
     Attributes:
-        application_interface (VideoProcessor): The backend video processor.
+        app_manager (VideoProcessor): The backend video processor.
         root (tk.Tk): The main Tkinter window.
         playing (bool): Flag indicating if video playback is active.
         after_id (Optional[str]): The ID for the `tk.after` callback.
@@ -96,7 +96,7 @@ class UI(Frame):
         # It's a reasonable default, but a user could potentially want to
         # load a video first and then choose the model. This design makes
         # the model selection a real-time parameter change.
-        self.application_interface = app_manager
+        self.app_manager = app_manager
 
         self.root = tk.Tk()
         super().__init__(self.root, padding=6)
@@ -114,6 +114,7 @@ class UI(Frame):
         self._tk_image: Optional[ImageTk.PhotoImage] = None
         self._last_scale: float = 1.0
         self._video_paths = None
+        self._video_session_config_vars = {}
 
         # ======================================================================
         # SECTION: Tkinter Variables for UI State
@@ -133,9 +134,23 @@ class UI(Frame):
         self.min_tracker_conf_var = tk.DoubleVar(value=0.6)
         self.tracker_decay_rate_var = tk.DoubleVar(value=0.05)
 
-        self._build_menu()
+        # Config Variables which will be unique for each video
+        self.tk_var_names = (
+            "speed_var",
+            "target_h_var",
+            "blur_kernel_var",
+            "model_name_var",
+            "show_trackers_var",
+            "show_overlays_var",
+            "min_detection_conf_var",
+            "min_bbox_iou_var",
+            "max_trackers_var",
+            "min_tracker_conf_var",
+            "tracker_decay_rate_var",
+        )
 
         # Build UI
+        self._build_menu()
         self._build_ui()
         self._bind_keys()
 
@@ -230,6 +245,8 @@ class UI(Frame):
         )
         # Use grid for the Listbox to allow stretching
         listbox.grid(row=1, column=0, sticky="ew", padx=10, pady=10)
+
+        listbox.bind("<<ListboxSelect>>", self._on_session_change)
         # Configure the grid to allow the Listbox to stretch
         bottom_left.columnconfigure(0, weight=1)  # Allow the Listbox to expand
         self.bottom_wide_panel = bottom_left
@@ -381,8 +398,8 @@ class UI(Frame):
         data.grid(row=3, column=0, sticky="nsew")
         middle.rowconfigure(3, weight=1)
 
-        self.data_panel_tree = Treeview(data, 
-                                            columns=("id", "label", "conf", "bbox"), 
+        self.data_panel_tree = Treeview(data,
+                                            columns=("id", "label", "conf", "bbox"),
                                             show="headings", height=12)
         for col, w in [("id", 50), ("label", 80), ("conf", 60), ("bbox", 180)]:
             self.data_panel_tree.heading(col, text=col)
@@ -544,9 +561,9 @@ class UI(Frame):
         for path in _video_paths:
             ok = False
             try:
-                ok = self.application_interface.add_video_session(path,
-                                                                  available_models[0],
-                                                                  config={})
+                ok = self.app_manager.add_video_session(path,
+                                                        available_models[0],
+                                                        config={})
             except AttributeError:
                 messagebox.showerror("Error", "application_interface.open_video(path) not implemented")
                 logger.exception("The open_video method is missing from the VideoProcessor class.")
@@ -567,32 +584,21 @@ class UI(Frame):
             # Insert the path into the Listbox
             self.files_listbox.insert(tk.END, path)
 
+        self._load_video_metadata(_video_paths[0])
+
+        # Show first frame paused
+        self.on_stop()
+        self._seek_to(0)
+
         # TODO: extract this listbox updation functionality as a separate method which:
         #   - resets list box
         #   - puts paths
         # for possibly better integration
 
         # AI-TRYEXCEPT:
-        # Wrapped the `_get_info` call in a try-except to handle potential
-        # failures in retrieving video metadata.
-        try:
-            info = self._get_info()
-            self.fps = info.get("fps", 30.0) or 30.0
-            self.frame_count = info.get("frame_count", 0) or 0
-            self.status.config(text=f"{_video_paths[0].split('/')[-1]} | {self.frame_count} frames @ {self.fps:.2f} fps")
-        except Exception:
-            logger.exception("Could not retrieve video information.")
-            self.status.config(text=f"{path.split('/')[-1]} | Info not available")
-            self.fps = 30.0
-            self.frame_count = 0
-
-        # Show first frame paused
-        self.on_stop()
-        self._seek_to(0)
-        # AI-TRYEXCEPT:
         # Added try/except for frame fetching, as it's a plausible failure point.
         try:
-            frame = self.application_interface.get_current_processor().get_next_processed_frame()
+            frame = self.get_next_frame()
             if frame is not None:
                 self._show_frame(frame)
                 self._update_frame_data_panel()
@@ -602,6 +608,22 @@ class UI(Frame):
         except Exception:
             logger.exception("An error occurred while trying to read and display the first frame.")
             messagebox.showerror("Error", "Failed to load the first frame.")
+
+    def _load_video_metadata(self, path):
+        # AI-TRYEXCEPT:
+        # Wrapped the `_get_info` call in a try-except to handle potential
+        # failures in retrieving video metadata.
+        try:
+            info = self._get_info()
+            self.fps = info.get("fps", 30.0) or 30.0
+            self.frame_count = info.get("frame_count", 0) or 0
+            self.status.config(
+                text=f"{path.split('/')[-1]} | {self.frame_count} frames @ {self.fps:.2f} fps")
+        except Exception:
+            logger.exception("Could not retrieve video information.")
+            self.status.config(text=f"{path.split('/')[-1]} | Info not available")
+            self.fps = 30.0
+            self.frame_count = 0
 
     def on_play(self) -> None:
         """Starts video playback."""
@@ -631,7 +653,7 @@ class UI(Frame):
         # Added try/except to handle potential errors during the stop/rewind process.
         try:
             self._seek_to(0)
-            frame = self.application_interface.get_current_processor().get_next_processed_frame()
+            frame = self.get_next_frame()
             if frame is not None:
                 self._show_frame(frame)
                 self._update_frame_data_panel()
@@ -646,7 +668,7 @@ class UI(Frame):
         # AI-TRYEXCEPT:
         # Added try/except for stepping forward.
         try:
-            frame = self.application_interface.get_current_processor().get_next_processed_frame()
+            frame = self.get_next_frame()
             if frame is not None:
                 self._show_frame(frame)
                 self._update_frame_data_panel()
@@ -666,7 +688,7 @@ class UI(Frame):
                 return
             prev_idx = max(idx - 2, 0)  # -2 because next read advances by 1
             self._seek_to(prev_idx)
-            frame = self.application_interface.get_current_processor().get_next_processed_frame()
+            frame = self.get_next_frame()
             if frame is not None:
                 self._show_frame(frame)
                 self._update_frame_data_panel()
@@ -695,7 +717,7 @@ class UI(Frame):
         # Wrapped the core loop logic in a try/except to gracefully handle
         # any unexpected errors during frame processing.
         try:
-            frame = self.application_interface.get_current_processor().get_next_processed_frame()
+            frame = self.get_next_frame()
             if frame is None:
                 # Loop or stop at end if your backend doesn’t loop; here we just stop
                 self.on_pause()
@@ -758,7 +780,7 @@ class UI(Frame):
         # Wrapped the data fetching and drawing in a try/except to prevent
         # a single bad data point from crashing the overlay rendering.
         try:
-            rows = self.application_interface.get_current_processor().get_frame_data() or []
+            rows = self.app_manager.get_current_processor().get_frame_data() or []
         except AttributeError:
             rows = []
             logger.exception("The get_frame_data method is not implemented on the VideoProcessor.")
@@ -786,7 +808,7 @@ class UI(Frame):
         # Wrapped the data fetching in a try/except to prevent the UI from
         # crashing if the backend method fails.
         try:
-            rows = self.application_interface.get_current_processor().get_frame_data() or []
+            rows = self.app_manager.get_current_processor().get_frame_data() or []
         except AttributeError:
             rows = []
             logger.exception("The get_frame_data method is not implemented on the VideoProcessor.")
@@ -828,7 +850,7 @@ class UI(Frame):
         # Added a try/except block for the `seek_to` call, as it's an external
         # API call that could fail.
         try:
-            self.application_interface.get_current_processor().seek_to(int(frame_idx))
+            self.app_manager.get_current_processor().seek_to(int(frame_idx))
         except AttributeError:
             logger.warning("seek_to not implemented on application_interface")
         except Exception:
@@ -843,7 +865,7 @@ class UI(Frame):
         # AI-TRYEXCEPT:
         # Added try/except for a potentially failing method call.
         try:
-            current_index = self.application_interface.get_current_processor().get_current_index()
+            current_index = self.app_manager.get_current_processor().get_current_index()
             # TODO: [A.I.]:
             # The return type of `get_current_index` is not explicitly defined.
             # Assuming it returns a float or int, we need to handle the conversion.
@@ -862,7 +884,7 @@ class UI(Frame):
         # AI-TRYEXCEPT:
         # Added try/except for the `get_info` call.
         try:
-            return dict(self.application_interface.get_current_processor().get_info())
+            return dict(self.app_manager.get_current_processor().get_info())
         except Exception:
             logger.exception("Something went wrong while getting video info.")
             # Return a safe, default dictionary on failure.
@@ -882,7 +904,7 @@ class UI(Frame):
                 # The logic for `idx-1` is a bit fragile and relies on side effects
                 # of the `get_next_processed_frame` call. This could be simplified.
                 self._seek_to(max(idx - 1, 0))
-                frame = self.application_interface.get_current_processor().get_next_processed_frame()
+                frame = self.get_next_frame()
                 if frame is not None:
                     self._show_frame(frame)
                     self._update_frame_data_panel()
@@ -900,12 +922,53 @@ class UI(Frame):
         # AI-TRYEXCEPT:
         # Added try/except for the `set_param` call.
         try:
-            self.application_interface.get_current_processor().set_param(name, value)
+            self.app_manager.set_param(name, value)
         except AttributeError:
             # This is expected if the method is not implemented.
             pass
         except Exception:
             logger.exception(f"An unexpected error occurred while setting parameter '{name}'.")
+
+    def _on_session_change(self, event):
+        # TODO: some of this got to be in App MAnager...
+        # Refer to https://gemini.google.com/gem/learning-coach/6691bf39bc0494e6
+        current_video_path = self.app_manager.current_session.video_processor.video_path
+        current_session_config = self._get_video_session_variables()
+
+        index = self.files_listbox.curselection()[0]
+        next_video_path = self.files_listbox.get(index)
+
+        self._video_session_config_vars[current_video_path] = current_session_config
+
+        if self.app_manager.switch_session(next_video_path):
+            self._load_video_metadata(next_video_path)
+            try:
+                video_config = self._video_session_config_vars[next_video_path]
+                self._set_video_session_variables(video_config)
+            except KeyError:
+                pass
+
+            # Show first frame paused
+            self.on_stop() # TODO: Necessary? probably yes
+            self._seek_to(0)
+
+            # AI-TRYEXCEPT:
+            # Added try/except for frame fetching, as it's a plausible failure point.
+            try:
+                frame = self.get_next_frame()
+                if frame is not None:
+                    self._show_frame(frame)
+                    self._update_frame_data_panel()
+                    self._update_status()
+                else:
+                    messagebox.showwarning("Warning", "Could not read first frame.")
+                    logger.warning("Could not read the first frame after opening the video.")
+            except Exception:
+                logger.exception("An error occurred while trying to read and display the first frame.")
+                messagebox.showerror("Error", "Failed to load the first frame.")
+
+    def get_next_frame(self):
+        return self.app_manager.get_current_processor().get_next_processed_frame()
 
     def _on_param_change(self, name: str, value: Any) -> None:
         """Handles parameter changes from UI widgets.
@@ -938,7 +1001,7 @@ class UI(Frame):
         # Wrapped the `release` method in a try/except block to ensure the
         # application can still close even if the video processor fails to release.
         try:
-            self.application_interface.get_current_processor().release()
+            self.app_manager.get_current_processor().release()
         except Exception as e:
             logger.exception("Error occured while closing")
             pass
@@ -962,3 +1025,17 @@ class UI(Frame):
     def __repr__(self) -> str:
         """Provides a developer-friendly string representation of the object."""
         return "UI"
+
+    def _get_video_session_variables(self) -> Dict:
+        """Correctly gets the values of all Tkinter variables."""
+        result = {}
+        for variable_name in self.tk_var_names:  # Assuming tk_var_names exists
+            tk_var = getattr(self, variable_name)
+            result[variable_name] = tk_var.get()
+        return result
+
+    def _set_video_session_variables(self, config_variables: Dict):
+        """Correctly sets the values of all Tkinter variables."""
+        for variable_name, value in config_variables.items():
+            tk_var = getattr(self, variable_name)
+            tk_var.set(value)
