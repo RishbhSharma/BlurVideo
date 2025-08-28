@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from src.app.utilities.config import MIN_TARGET_H, MAX_TARGET_H
+from src.app.ui.tooltip import Tooltip
 #==============================================================================
 # TITLE: Data Classes for UI State, Callbacks, and Elements
 #==============================================================================
@@ -27,6 +28,9 @@ class UIVars:
     max_trackers_var: tk.IntVar
     min_tracker_conf_var: tk.DoubleVar
     tracker_decay_rate_var: tk.DoubleVar
+    show_trackers_var: tk.BooleanVar
+    show_overlays_var: tk.BooleanVar
+    video_paths_var: tk.StringVar
 
 @dataclass
 class UICallbacks:
@@ -244,6 +248,7 @@ class UIBuilder:
 
         video_sub_panel = ttk.LabelFrame(left, text="Video Sub-Panel")
         video_sub_panel.grid(row=1, column=0, sticky="nsew")
+        # TODO: Add listbox here
         ttk.Label(
             video_sub_panel, text="Additional video-related content."
         ).pack(padx=self.PAD_X, pady=self.PAD_Y)
@@ -332,7 +337,7 @@ class UIBuilder:
         # ......................................................................
         config = ttk.LabelFrame(middle, text="Config")
         config.grid(row=2, column=0, sticky="ew", pady=self.SECTION_PAD_Y)
-        config.columnconfigure(1, weight=1)
+        config.columnconfigure(2, weight=1)
 
         self._add_labeled_scale_grid(
             parent=config,
@@ -362,14 +367,25 @@ class UIBuilder:
 
         model_dropdown.bind("<<ComboboxSelected>>", on_model_selected)
 
-        ttk.Checkbutton(
+        enable_tracking_checkbox = ttk.Checkbutton(
             config,
             text="Enable Tracking",
             variable=ui_vars.track_var,
             command=lambda: callbacks.send_param(
                 "tracking-enabled", bool(ui_vars.track_var.get())
             ),
-        ).grid(row=2, column=0, columnspan=2, sticky="w", padx=2, pady=2)
+        )
+        enable_tracking_checkbox.grid(row=2, column=0, columnspan=1, sticky="ew", padx=2, pady=2)
+
+        draw_bounding_boxes_checkbox = ttk.Checkbutton(config,
+                                                       text="Draw Bounding Boxes",
+                                                       variable=ui_vars.show_overlays_var,
+                                                       command=lambda: callbacks.send_param(
+                                                           "draw-bboxes",
+                                                           bool(ui_vars.show_overlays_var.get())
+                                                       ),
+        )
+        draw_bounding_boxes_checkbox.grid(row=2, column=1, columnspan=1, sticky="ew", padx=2, pady=2)
 
         # ......................................................................
         # TITLE: Frame Data (Treeview)
@@ -390,6 +406,7 @@ class UIBuilder:
     # --------------------------------------------------------------------------
     # TITLE: Right Panel (Dynamic Parameters)
     # --------------------------------------------------------------------------
+
     def _build_right_panel(
             self, parent: ttk.Frame
     ) -> None:
@@ -413,6 +430,8 @@ class UIBuilder:
             command=lambda val: callbacks.on_param_change(
                 "min_detection_conf", float(val)
             ),
+            # ADD TOOLTIP TEXT
+            tooltip_text="Minimum confidence score required for a detection to be considered valid."
         )
 
         # Min. BBox IOU
@@ -424,6 +443,8 @@ class UIBuilder:
             variable=ui_vars.min_bbox_iou_var,
             value_anchor="e",
             command=lambda val: callbacks.on_param_change("min_bbox_iou", float(val)),
+            # ADD TOOLTIP TEXT
+            tooltip_text="Intersection Over Union (IOU) value. It determines if a new detection belongs to an existing tracker."
         )
 
         # Max Trackers
@@ -437,6 +458,8 @@ class UIBuilder:
             command=lambda val: callbacks.on_param_change(
                 "max_trackers", int(float(val))
             ),
+            # ADD TOOLTIP TEXT
+            tooltip_text="The maximum number of objects the tracker can follow at any one time."
         )
 
         # Min. Tracker Confidence
@@ -450,6 +473,8 @@ class UIBuilder:
             command=lambda val: callbacks.on_param_change(
                 "min_tracker_conf", float(val)
             ),
+            # ADD TOOLTIP TEXT
+            tooltip_text="A tracker is removed if its confidence drops below this value. Confidence decreases when an object is not detected in subsequent frames."
         )
 
         # Tracker Decay Rate
@@ -463,6 +488,8 @@ class UIBuilder:
             command=lambda val: callbacks.on_param_change(
                 "tracker_decay_rate", float(val)
             ),
+            # ADD TOOLTIP TEXT
+            tooltip_text="The rate at which a tracker's confidence decreases when its object is not detected in a frame."
         )
 
     # **************************************************************************
@@ -512,9 +539,8 @@ class UIBuilder:
             command: Optional[Callable[[str], None]] = None,
     ) -> ttk.Scale:
         """
-        Create a label and scale using grid geometry manager in a row.
+        Create a label, scale, and mirrored value label using the grid manager.
         """
-        ttk.Label(parent, text=label_text).grid(row=row, column=col_label, sticky="w")
         scale = ttk.Scale(
             parent,
             from_=from_,
@@ -538,13 +564,25 @@ class UIBuilder:
             variable: Union[tk.Variable, tk.StringVar, tk.IntVar, tk.DoubleVar, tk.DoubleVar],
             value_anchor: Literal["nw", "n", "ne", "w", "center", "e", "sw", "s", "se"] = "e",
             command: Optional[Callable[[str], None]] = None,
+            tooltip_text: Optional[str] = None,  # <--- ADD NEW PARAMETER
     ) -> ttk.Scale:
         """
         Create a label, scale, and mirrored value label using the pack manager.
         """
-        ttk.Label(parent, text=label_text).pack(
-            padx=self.PAD_X, pady=(self.PAD_Y - 3, 2), anchor="w"
-        )
+        # --- MODIFICATION START ---
+        # Create a frame to hold the label and the optional info icon
+        label_frame = ttk.Frame(parent)
+        label_frame.pack(padx=self.PAD_X, pady=(self.PAD_Y - 3, 2), anchor="w")
+
+        ttk.Label(label_frame, text=label_text).pack(side="left")
+
+        # If tooltip text is provided, create the info icon and attach the tooltip
+        if tooltip_text:
+            info_label = ttk.Label(label_frame, text=" 🛈 ", foreground="blue", cursor="hand2")
+            info_label.pack(side="left", padx=(2, 0))
+            Tooltip(info_label, text=tooltip_text)
+        # --- MODIFICATION END ---
+
         scale = ttk.Scale(
             parent,
             from_=from_,

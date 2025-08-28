@@ -121,7 +121,9 @@ class UI(ttk.Frame):
         self.blur_var = tk.DoubleVar(value=1.0)
         self.model_var = tk.StringVar(value=available_models[0])
         self.track_var = tk.BooleanVar(value=False)
+        self.show_trackers_var = tk.BooleanVar(value=True)
         self.show_overlays_var = tk.BooleanVar(value=True)
+        self.video_paths_var = tk.StringVar(value=None)
         self.min_detection_conf_var = tk.DoubleVar(value=0.25)
         self.min_bbox_iou_var = tk.DoubleVar(value=0.2)
         self.max_trackers_var = tk.IntVar(value=30)
@@ -140,6 +142,9 @@ class UI(ttk.Frame):
             max_trackers_var=self.max_trackers_var,
             min_tracker_conf_var=self.min_tracker_conf_var,
             tracker_decay_rate_var=self.tracker_decay_rate_var,
+            show_trackers_var=self.show_trackers_var,
+            show_overlays_var=self.show_overlays_var,
+            video_paths_var=self.video_paths_var
         )
         callbacks = UICallbacks(
             on_open=self.on_open,
