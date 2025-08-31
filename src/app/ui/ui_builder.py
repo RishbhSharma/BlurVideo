@@ -10,7 +10,6 @@ from tkinter import ttk
 
 from src.app.utilities.config import MIN_TARGET_H, MAX_TARGET_H
 from src.app.ui.tooltip import Tooltip
-from src.app.ui.user_interface import UI
 #==============================================================================
 # TITLE: Data Classes for UI State, Callbacks, and Elements
 #==============================================================================
@@ -83,8 +82,7 @@ class UIBuilder:
     # **************************************************************************
     # 
     # **************************************************************************
-    def __init__(self, user_interface: UI, root: tk.Tk, variables: UIVars, available_models, callbacks:UICallbacks):
-        self.user_interface = user_interface
+    def __init__(self, root: tk.Tk, variables: UIVars, available_models, callbacks:UICallbacks):
         self.root = root
         self.ui_vars = variables
         self.available_models = available_models
