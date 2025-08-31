@@ -56,7 +56,7 @@ class UI(ttk.Frame):
 
     This class initializes and manages the Tkinter GUI, handling all user
     interactions, displaying video frames, and delegating video processing tasks
-    to a `VideoProcessor` instance.
+    to a `VideoProcessor` instance...
 
     Attributes:
         application_interface (VideoProcessor): The backend video processor.
