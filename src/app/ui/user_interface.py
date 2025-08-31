@@ -159,7 +159,8 @@ class UI(ttk.Frame):
         )
 
         # NEW: Build UI using the extracted UIBuilder
-        self._ui_builder = UIBuilder(root = self.root,
+        self._ui_builder = UIBuilder(user_interface = self,
+                                     root = self.root,
                                      variables= ui_vars,
                                      available_models=available_models,
                                      callbacks=callbacks

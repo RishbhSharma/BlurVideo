@@ -3,12 +3,14 @@
 #==============================================================================
 
 from dataclasses import dataclass
+from tkinter.ttk import Label
 from typing import Any, Callable, List, Tuple, Union, Literal, Optional
 import tkinter as tk
 from tkinter import ttk
 
 from src.app.utilities.config import MIN_TARGET_H, MAX_TARGET_H
 from src.app.ui.tooltip import Tooltip
+from src.app.ui.user_interface import UI
 #==============================================================================
 # TITLE: Data Classes for UI State, Callbacks, and Elements
 #==============================================================================
@@ -81,7 +83,8 @@ class UIBuilder:
     # **************************************************************************
     # 
     # **************************************************************************
-    def __init__(self, root: tk.Tk, variables: UIVars, available_models, callbacks:UICallbacks):
+    def __init__(self, user_interface: UI, root: tk.Tk, variables: UIVars, available_models, callbacks:UICallbacks):
+        self.user_interface = user_interface
         self.root = root
         self.ui_vars = variables
         self.available_models = available_models
@@ -174,9 +177,22 @@ class UIBuilder:
         merged_bottom.grid(
             row=1, column=0, columnspan=2, sticky="nsew", padx=(0, 6)
         )
-        ttk.Label(
-            merged_bottom, text="This content spans two columns."
-        ).pack(padx=self.PAD_X, pady=self.PAD_Y)
+
+        # TODO: Wire this listbox to the UI via Application Manager
+        # TODO: On a second thought, set params of Video Processor via Application manager
+        listbox = tk.Listbox(
+            merged_bottom,
+            listvariable=self.ui_vars.video_paths_var,
+            height=6,
+        )
+        # Use grid for the Listbox to allow stretching
+        listbox.grid(row=1, column=0, sticky="ew", padx=10, pady=10)
+
+        #listbox.bind("<<ListboxSelect>>", self.callbacks.on_session_change)
+        # Configure the grid to allow the Listbox to stretch
+        merged_bottom.columnconfigure(0, weight=1)  # Allow the Listbox to expand
+        self.root.bottom_wide_panel = merged_bottom
+        self.root.files_listbox = listbox
 
         right_bottom = ttk.LabelFrame(main_frame, text="Bottom-Right Panel")
         right_bottom.grid(row=1, column=2, sticky="nsew", padx=(6, 0))
