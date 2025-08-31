@@ -4,7 +4,7 @@ from tkinter import Toplevel, Label
 
 class Tooltip:
     """
-    Creates a tooltip for a given widget.
+    Creates a tooltip for a given widget...
     """
 
     def __init__(self, widget, text):

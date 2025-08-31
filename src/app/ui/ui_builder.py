@@ -93,7 +93,7 @@ class UIBuilder:
     # **************************************************************************
     def build_menu(self) -> None:
         """
-        Build and attach the top menubar with standard menus and commands.
+        Build and attach the top menubar with standard menus and commands......
         """
         root: tk.Tk = self.root
         
