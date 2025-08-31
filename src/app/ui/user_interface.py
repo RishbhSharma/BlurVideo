@@ -26,19 +26,17 @@ processing to the `VideoProcessor` and `FrameProcessor` classes.
 """
 
 import tkinter as tk
-from tkinter import filedialog, messagebox
+from tkinter import ttk, filedialog, messagebox
 import tkinter.font as tkFont
-from tkinter.ttk import Frame, LabelFrame, Label, Checkbutton, Scale, Button, Combobox, Treeview
 from typing import Any, Dict, Optional
 
 import cv2
 from PIL import Image, ImageTk
 
-from app.components.application_manager import ApplicationManager
-from app.processing.video_processor import VideoProcessor
-from app.ui.tooltip import Tooltip
-from app.utilities.config import available_models, APP_TITLE, MIN_TARGET_H, MAX_TARGET_H
-from app.utilities.logger import logger
+from src.app.processing.video_processor import VideoProcessor
+from src.app.ui.ui_builder import UIBuilder, UIVars, UICallbacks, UIElements
+from src.app.utilities.config import available_models, APP_TITLE, MIN_TARGET_H, MAX_TARGET_H
+from src.app.utilities.logger import logger
 
 
 # AI-CHANGE:
@@ -53,7 +51,7 @@ from app.utilities.logger import logger
 # ==============================================================================
 # SECTION: Main Application Class
 # ==============================================================================
-class UI(Frame):
+class UI(ttk.Frame):
     """The main application class for the Privacy Tool user interface.
 
     This class initializes and manages the Tkinter GUI, handling all user
@@ -61,7 +59,7 @@ class UI(Frame):
     to a `VideoProcessor` instance.
 
     Attributes:
-        app_manager (VideoProcessor): The backend video processor.
+        application_interface (VideoProcessor): The backend video processor.
         root (tk.Tk): The main Tkinter window.
         playing (bool): Flag indicating if video playback is active.
         after_id (Optional[str]): The ID for the `tk.after` callback.
@@ -88,7 +86,7 @@ class UI(Frame):
             decays.
     """
 
-    def __init__(self, app_manager:ApplicationManager):
+    def __init__(self):
         """Initializes the UI class and its components."""
         # AI-THINKS:
         # The VideoProcessor is initialized here with the first available model.
@@ -96,7 +94,7 @@ class UI(Frame):
         # It's a reasonable default, but a user could potentially want to
         # load a video first and then choose the model. This design makes
         # the model selection a real-time parameter change.
-        self.app_manager = app_manager
+        self.application_interface = VideoProcessor(available_models[0])
 
         self.root = tk.Tk()
         super().__init__(self.root, padding=6)
@@ -111,415 +109,82 @@ class UI(Frame):
         self.after_id: Optional[str] = None
         self.fps: float = 30.0
         self.frame_count: int = 0
-        self._tk_image: Optional[ImageTk.PhotoImage] = None
+        self._tk_image: Optional[ImageTk.PhotoImage] = None  # keep reference
         self._last_scale: float = 1.0
-        self._video_paths = None
-        self._video_session_config_vars = {}
 
         # ======================================================================
         # SECTION: Tkinter Variables for UI State
         # ======================================================================
+        # Tkinter Variables for UI State
         self.speed_var = tk.DoubleVar(value=1.0)
         self.target_h_var = tk.IntVar(value=600)
-        self.blur_kernel_var = tk.DoubleVar(value=1.0)
-        self.model_name_var = tk.StringVar(value=available_models[0])
+        self.blur_var = tk.DoubleVar(value=1.0)
+        self.model_var = tk.StringVar(value=available_models[0])
+        self.track_var = tk.BooleanVar(value=False)
         self.show_trackers_var = tk.BooleanVar(value=True)
         self.show_overlays_var = tk.BooleanVar(value=True)
         self.video_paths_var = tk.StringVar(value=None)
-
-        # Tk variables for dynamic configuration
         self.min_detection_conf_var = tk.DoubleVar(value=0.25)
         self.min_bbox_iou_var = tk.DoubleVar(value=0.2)
         self.max_trackers_var = tk.IntVar(value=30)
         self.min_tracker_conf_var = tk.DoubleVar(value=0.6)
         self.tracker_decay_rate_var = tk.DoubleVar(value=0.05)
 
-        # Config Variables which will be unique for each video
-        self.tk_var_names = (
-            "speed_var",
-            "target_h_var",
-            "blur_kernel_var",
-            "model_name_var",
-            "show_trackers_var",
-            "show_overlays_var",
-            "min_detection_conf_var",
-            "min_bbox_iou_var",
-            "max_trackers_var",
-            "min_tracker_conf_var",
-            "tracker_decay_rate_var",
+        # Prepare variables and callbacks for the UI builder
+        ui_vars = UIVars(
+            speed_var=self.speed_var,
+            target_h_var=self.target_h_var,
+            blur_var=self.blur_var,
+            model_var=self.model_var,
+            track_var=self.track_var,
+            min_detection_conf_var=self.min_detection_conf_var,
+            min_bbox_iou_var=self.min_bbox_iou_var,
+            max_trackers_var=self.max_trackers_var,
+            min_tracker_conf_var=self.min_tracker_conf_var,
+            tracker_decay_rate_var=self.tracker_decay_rate_var,
+            show_trackers_var=self.show_trackers_var,
+            show_overlays_var=self.show_overlays_var,
+            video_paths_var=self.video_paths_var
+        )
+        callbacks = UICallbacks(
+            on_open=self.on_open,
+            on_play=self.on_play,
+            on_pause=self.on_pause,
+            on_stop=self.on_stop,
+            on_step_back=self.on_step_back,
+            on_step_forward=self.on_step_forward,
+            send_param=self._send_param,           # TODO: Extract controller logic later
+            redraw_if_paused=self._redraw_if_paused,  # TODO: Extract controller logic later
+            on_param_change=self._on_param_change,    # TODO: Extract controller logic later
         )
 
-        # Build UI
-        self._build_menu()
-        self._build_ui()
+        # NEW: Build UI using the extracted UIBuilder
+        self._ui_builder = UIBuilder(root = self.root,
+                                     variables= ui_vars,
+                                     available_models=available_models,
+                                     callbacks=callbacks
+        )
+        # Menu
+        self._ui_builder.build_menu()
+
+        # Main UI layout construction (top panel, left/middle/right, bottom merged, bottom-right)
+        elements: UIElements = self._ui_builder.build_main_ui(main_frame=self)
+
+        # Store references created by UIBuilder
+        self.canvas = elements.canvas
+        self.status = elements.status_label
+        self.tree = elements.tree
+
+        # Key bindings remain here for now
         self._bind_keys()
 
-    # ==============================================================================
-    # SECTION: UI Design
-    # ==============================================================================
-    def _build_menu(self):
-        # Create a menu bar
-        menubar = tk.Menu(self.root)
-        self.root.config(menu=menubar)
-        # File menu
-        file_menu = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="File", menu=file_menu)
-        file_menu.add_command(label="📄 New")
-        file_menu.add_command(label="📂 Open")
-        file_menu.add_command(label="💾 Save")
-        file_menu.add_separator()
-        file_menu.add_command(label="🚪 Exit", command=self.root.quit)
-        # Edit menu
-        edit_menu = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="Edit", menu=edit_menu)
-        edit_menu.add_command(label="Preview Size")
-        edit_menu.add_command(label="📋Copy")
-        edit_menu.add_command(label="Paste")
-        # About menu
-        about_menu = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="About", menu=about_menu)
-        about_menu.add_command(label="About")
-        # Help menu
-        help_menu = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="Help", menu=help_menu)
-        help_menu.add_command(label="Help Index")
-        help_menu.add_command(label="About...")
-        # More menu
-        more_menu = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="More", menu=more_menu)
-        more_menu.add_command(label="Option 1")
-        more_menu.add_command(label="Option 2")
-
-    def _build_ui(self):
-        """Constructs the main UI layout and widgets."""
-        # Configure the main grid for the root window
-        self.grid(row=1, column=0, sticky="nsew")
-
-        self.root.rowconfigure(0, weight=3)  # Top row for main panels
-        self.root.rowconfigure(0, weight=0)  # Row for the top panel (fixed size)
-        self.root.rowconfigure(1, weight=1)  # Row for the main content (stretches)
-        self.root.rowconfigure(2, weight=1)  # Bottom row for new panels
-
-        self.root.columnconfigure(0, weight=4)  # Left Column
-        self.root.columnconfigure(1, weight=1)  # Middle Column
-        self.root.columnconfigure(2, weight=1)  # Right Column
-
-
-        # ################################################################################
-        #                   Middle: Video Panel, Middle Panel and Right side Panel
-        # ################################################################################
-        # Build the top panel and place it in the root window's grid
-        self._build_top_panel()
-
-        # ################################################################################
-        #                   Middle: Video Panel, Middle Panel and Right side Panel
-        # ################################################################################
-        self._build_video_panel()
-        self._build_middle_panel()
-        self._build_right_panel()
-
-        # ################################################################################
-        #                   Bottom: Wide and Right side Panel
-        # ################################################################################
-        self._build_bottom_left_panel()
-        self._build_bottom_right_panel()
-
-    def _build_bottom_right_panel(self):
-        right_bottom = LabelFrame(self, text="Bottom-Right Panel")
-        right_bottom.grid(row=1, column=2, sticky="nsew", padx=(6, 0))
-        Label(right_bottom, text="Content for later use.").pack(padx=5, pady=5)
-
-    def _build_bottom_left_panel(self):
-        # This panel now spans 2 columns to merge the left and middle bottom areas.
-        bottom_left = LabelFrame(self, text="Merged Bottom Panel")
-        bottom_left.grid(row=1, column=0, columnspan=2, sticky="ew", padx=(0, 6))
-        _label_merged_bottom = Label(bottom_left, text="This content spans two columns.")
-        _label_merged_bottom.grid(row=0, column=0, sticky="w", padx=5, pady=5)
-
-        # TODO: Wire this listbox to the UI via Application Manager
-        # TODO: On a second thought, set params of Video Processor via Application manager
-        listbox = tk.Listbox(
-            bottom_left,
-            listvariable=self.video_paths_var,
-            height=6,
-        )
-        # Use grid for the Listbox to allow stretching
-        listbox.grid(row=1, column=0, sticky="ew", padx=10, pady=10)
-
-        listbox.bind("<<ListboxSelect>>", self.on_session_change)
-        # Configure the grid to allow the Listbox to stretch
-        bottom_left.columnconfigure(0, weight=1)  # Allow the Listbox to expand
-        self.bottom_wide_panel = bottom_left
-        self.files_listbox = listbox
-
-    def _build_video_panel(self):
-        # ################################################################################
-        #                           VIDEO CANVAS AREA
-        # ################################################################################
-        left = Frame(self)
-        left.grid(row=0, column=0, sticky="nsew", padx=(0, 6), pady=(0, 6))
-        # --- MODIFICATION START ---
-        # Configure the `left` frame's internal grid to have 2 rows
-        # The canvas (row 0) gets more space than the new panel below it (row 1)
-        left.rowconfigure(0, weight=5)
-        left.rowconfigure(1, weight=1)
-        left.columnconfigure(0, weight=1)
-        self.canvas = tk.Canvas(left, bg="#222", highlightthickness=0)
-        self.canvas.grid(row=0, column=0, sticky="nsew", pady=(0, 6))  # Add padding
-        # ################################################################################
-        #                           VIDEO SUB-PANEL
-        # ################################################################################
-        # Create the new panel below the canvas, inside the `left` frame
-        video_sub_panel = LabelFrame(left, text="Video Sub-Panel")
-        video_sub_panel.grid(row=1, column=0, sticky="nsew")
-        Label(video_sub_panel, text="Additional video-related content.").pack(padx=5, pady=5)
-
-    def _build_top_panel(self):
-        """Builds the top panel with icons and other content."""
-        # AI-CHANGE:
-        # This panel is now built as a single frame parented to `self.root`.
-        # It manages its own internal layout, keeping it separate from the
-        # main content area's layout logic.
-
-        # Create a single top frame to hold both the icons and the content area
-        top_frame = Frame(self.root)
-        top_frame.grid(row=0, column=0, sticky="ew", padx=5, pady=(5, 0))
-        top_frame.columnconfigure(0, weight=0) # Icon panel column (fixed width)
-        top_frame.columnconfigure(1, weight=1) # Content area column (stretches)
-
-        # Create the icon panel inside the top_frame
-        icon_panel = Frame(top_frame)
-        icon_panel.grid(row=0, column=0, sticky="w")
-
-        # Create buttons with icons
-        icon_open = Button(icon_panel, text="📂", command=self.on_open)
-        icon_open.pack(side="left", padx=(0, 6))
-
-        icon_preview = Button(icon_panel, text="👁")
-        icon_preview.pack(side="left", padx=(0, 6))
-
-        icon_run = Button(icon_panel, text="▶", command=self.on_play)
-        icon_run.pack(side="left", padx=(0, 6))
-
-        # Create the content frame next to the icon panel, inside top_frame
-        content_frame = Frame(top_frame)
-        content_frame.grid(row=0, column=1, sticky="ew", padx=5)
-
-        # Add content to the content frame
-        content_label = tk.Label(content_frame, text="Additional Content Area", bg="#e0e0e0")
-        content_label.pack(fill="x", expand=True, padx=10, pady=5)
-
-    def _build_middle_panel(self):
-        """
-        Builds the middle panel containing transport, playback, and config controls.
-        """
-        # AI-CHANGE: Changed grid row from 1 to 0 to fit the new layout in `_build_ui`
-        middle = Frame(self)
-        middle.grid(row=0, column=1, sticky="nsew")
-        middle.columnconfigure(0, weight=1)
-
-        # ---------- Transport
-        transport = LabelFrame(middle, text="Transport")
-        transport.grid(row=0, column=0, sticky="ew", pady=(0, 6))
-        for i in range(7):
-            transport.columnconfigure(i, weight=1)
-
-        Button(transport, text="Open 🎬", command=self.on_open).grid(row=0, column=0, padx=2, pady=4)
-        Button(transport, text="Play ▶️", command=self.on_play).grid(row=0, column=1, padx=2)
-        Button(transport, text="Pause ⏸️ ", command=self.on_pause).grid(row=0, column=2, padx=2)
-        Button(transport, text="Stop ⏹️ ", command=self.on_stop).grid(row=0, column=3, padx=2)
-        Button(transport, text="⏪", command=self.on_step_back).grid(row=0, column=4, padx=2)
-        Button(transport, text="⏩", command=self.on_step_forward).grid(row=0, column=5, padx=2)
-        self.status = Label(transport, text="No video")
-        self.status.grid(row=1, column=0, columnspan=6, sticky="ew", padx=2)
-
-        # ---------- Playback
-        pb = LabelFrame(middle, text="Playback")
-        pb.grid(row=1, column=0, sticky="ew", pady=(0, 6))
-        pb.columnconfigure(1, weight=1)
-
-        Label(pb, text="Speed").grid(row=0, column=0, sticky="w")
-        Scale(pb, from_=0.25, to=2.0, variable=self.speed_var, orient="horizontal").grid(row=0, column=1, sticky="ew", padx=4, pady=2)
-
-        # TODO: [A.I.]:
-        # The 'Apply' button is not implemented as suggested in the original
-        # comment. The scale command calls `_redraw_if_paused` directly.
-        # This might cause performance issues if the user is rapidly
-        # dragging the slider while paused on a large video.
-        Label(pb, text="Target height").grid(row=1, column=0, sticky="w")
-        Scale(pb, from_=MIN_TARGET_H, to=MAX_TARGET_H, variable=self.target_h_var,
-                  orient="horizontal", command=lambda e: self._redraw_if_paused()).grid(row=1, column=1, sticky="ew", padx=4, pady=2)
-
-        # ---------- Config
-        cfg = LabelFrame(middle, text="Config")
-        cfg.grid(row=2, column=0, sticky="ew", pady=(0, 6))
-        cfg.columnconfigure(2, weight=1)
-
-        Label(cfg, text="Blur").grid(row=0, column=0, sticky="w")
-        blur_slider = Scale(cfg, from_=1, to=100, variable=self.blur_kernel_var, orient="horizontal",
-                  command=lambda e: self._send_param("blur", int(self.blur_kernel_var.get())))
-        blur_slider.grid(row=0, column=1, sticky="ew", padx=4, pady=2)
-
-        Label(cfg, text="Detection Model").grid(row=1, column=0, sticky="w")
-        model_dd = Combobox(cfg, textvariable=self.model_name_var, values=available_models, state="readonly")
-        model_dd.grid(row=1, column=1, sticky="ew", padx=4, pady=2)
-        model_dd.bind("<<ComboboxSelected>>", lambda e: self._send_param("model", self.model_name_var.get()))
-
-        enable_tracking_checkbox = Checkbutton(
-            cfg,
-                    text="Enable Tracking",
-                    variable=self.show_trackers_var,
-                    command=lambda: self._send_param("tracking-enabled",
-                    bool(self.show_trackers_var.get())
-                                                     )
-        )
-        enable_tracking_checkbox.grid(row=2, column=0, columnspan=1, sticky="ew", padx=2, pady=2)
-
-        draw_bounding_boxes_checkbox = Checkbutton(cfg,
-                                                       text="Draw Bounding Boxes",
-                                                       variable=self.show_overlays_var,
-                                                       command=lambda: self._send_param("draw-bboxes",
-                                                                                        bool(self.show_overlays_var.get())
-                                                                                        )
-                                                       )
-        draw_bounding_boxes_checkbox.grid(row=2, column=1, columnspan=1, sticky="ew", padx=2, pady=2)
-
-        dummy_checkbox = Checkbutton(cfg,
-                                                       text="Dummy Checkbox",
-                                                       #variable=self.draw_bbox_var,
-                                                       #command=lambda: self._send_param("tracking-enabled",
-                                                       #                                 bool(self.draw_bbox_var.get())
-                                                       #                                 )
-                                                       )
-        dummy_checkbox.grid(row=2, column=2, columnspan=1, sticky="ew", padx=2, pady=2)
-
-        # ---------- Data panel
-        data = LabelFrame(middle, text="Frame Data")
-        data.grid(row=3, column=0, sticky="nsew")
-        middle.rowconfigure(3, weight=1)
-
-        self.data_panel_tree = Treeview(data,
-                                            columns=("id", "label", "conf", "bbox"),
-                                            show="headings", height=12)
-        for col, w in [("id", 50), ("label", 80), ("conf", 60), ("bbox", 180)]:
-            self.data_panel_tree.heading(col, text=col)
-            self.data_panel_tree.column(col, width=w, anchor="center")
-        self.data_panel_tree.pack(fill="both", expand=True)
-
-    def _build_right_panel(self):
-        """
-        Builds the right panel with dynamic configuration controls.
-        """
-        right = LabelFrame(self, text="Dynamic Parameters")
-        right.grid(row=0, column=2, sticky="nsew", padx=(6, 0))
-
-        # We will use a counter to manage the rows in the grid
-        row_idx = 0
-
-        # ---------- Min Detection Confidence Slider
-        # ********************************************************************************
-        #
-        # ********************************************************************************
-        # Create a frame to hold the label and the info icon for this parameter
-        _frame_min_detection_confidence = Frame(right)
-        _frame_min_detection_confidence.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
-
-        _label_min_detection_confidence = Label(_frame_min_detection_confidence,
-                                                    text="Min. Detection Confidence:")
-        _label_min_detection_confidence.pack(side="left")
-
-        _info_label_min_detection_confidence = Label(_frame_min_detection_confidence,
-                                                         text=" 🛈 ",
-                                                         foreground="blue",
-                                                         cursor="hand2")
-        _info_label_min_detection_confidence.pack(side="left", padx=(2, 0))
-
-        Tooltip(_info_label_min_detection_confidence,
-                text="Minimum confidence score required for a detection to be considered valid.")
-
-        Scale(right, from_=0.0, to=1.0, orient="horizontal", variable=self.min_detection_conf_var,
-                  command=lambda val: self._on_param_change("min_detection_conf", float(val))
-                  ).grid(row=row_idx + 1, column=0, sticky="we", padx=5, pady=2)
-        Label(right, textvariable=self.min_detection_conf_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5,
-                                                                        pady=2)
-        row_idx += 3  # Move to the next block of widgets
-
-        # ---------- Min BBox IOU Slider
-        # ********************************************************************************
-        #
-        # ********************************************************************************
-        label_frame2 = Frame(right)
-        label_frame2.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
-        Label(label_frame2, text="Min. BBox IOU:").pack(side="left")
-        info_label2 = Label(label_frame2, text=" 🛈 ", foreground="blue", cursor="hand2")
-        info_label2.pack(side="left", padx=(2, 0))
-        Tooltip(info_label2,
-                text="Intersection Over Union (IOU) value. It determines if a new detection belongs to an existing tracker.")
-
-        Scale(right, from_=0.0, to=1.0, orient="horizontal", variable=self.min_bbox_iou_var,
-                  command=lambda val: self._on_param_change("min_bbox_iou", float(val))
-                  ).grid(row=row_idx + 1, column=0, sticky="we", padx=5, pady=2)
-        Label(right, textvariable=self.min_bbox_iou_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5, pady=2)
-        row_idx += 3  # Move to the next block of widgets
-
-        # ---------- Max Trackers Slider
-        # ********************************************************************************
-        #
-        # ********************************************************************************
-        label_frame3 = Frame(right)
-        label_frame3.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
-        Label(label_frame3, text="Max Trackers:").pack(side="left")
-        info_label3 = Label(label_frame3, text=" 🛈 ", foreground="blue", cursor="hand2")
-        info_label3.pack(side="left", padx=(2, 0))
-        Tooltip(info_label3, text="The maximum number of objects the tracker can follow at any one time.")
-
-        # TODO: make sure value stays integer, make self._on_param_change take another argument for original Tk variable
-        Scale(right, from_=1, to=100, orient="horizontal", variable=self.max_trackers_var,
-                  command=lambda val: self._on_param_change("max_trackers", int(float(val)))
-                  ).grid(row=row_idx + 1, column=0, sticky="we", padx=5, pady=2)
-        Label(right, textvariable=self.max_trackers_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5, pady=2)
-        row_idx += 3  # Move to the next block of widgets
-
-        # ---------- Min Tracker Confidence
-        # ********************************************************************************
-        #
-        # ********************************************************************************
-        label_frame4 = Frame(right)
-        label_frame4.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
-        Label(label_frame4, text="Min. Tracker Confidence:").pack(side="left")
-        info_label4 = Label(label_frame4, text=" 🛈 ", foreground="blue", cursor="hand2")
-        info_label4.pack(side="left", padx=(2, 0))
-        Tooltip(info_label4,
-                text="A tracker is removed if its confidence drops below this value. Confidence decreases when an object is not detected in subsequent frames.")
-
-        Scale(right, from_=0.0, to=1.0, orient="horizontal", variable=self.min_tracker_conf_var,
-                  command=lambda val: self._on_param_change("min_tracker_conf", float(val))
-                  ).grid(row=row_idx + 1, column=0, sticky="we", padx=5, pady=2)
-        Label(right, textvariable=self.min_tracker_conf_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5,
-                                                                      pady=2)
-        row_idx += 3  # Move to the next block of widgets
-
-        # ---------- Tracker Decay Rate
-        # ********************************************************************************
-        #
-        # ********************************************************************************
-        label_frame5 = Frame(right)
-        label_frame5.grid(row=row_idx, column=0, sticky="w", padx=5, pady=2)
-        Label(label_frame5, text="Tracker Decay Rate:").pack(side="left")
-        info_label5 = Label(label_frame5, text=" 🛈 ", foreground="blue", cursor="hand2")
-        info_label5.pack(side="left", padx=(2, 0))
-        Tooltip(info_label5,
-                text="The rate at which a tracker's confidence decreases when its object is not detected in a frame.")
-
-        Scale(right, from_=0.0, to=0.2, orient="horizontal", variable=self.tracker_decay_rate_var,
-                  command=lambda val: self._on_param_change("tracker_decay_rate", float(val))
-                  ).grid(row=row_idx + 1, column=0, sticky="we", padx=5, pady=2)
-        Label(right, textvariable=self.tracker_decay_rate_var).grid(row=row_idx + 2, column=0, sticky="e", padx=5,
-                                                                        pady=2)
-        row_idx += 3  # Move to the next block of widgets
-
-        # Configure the column to expand with the window
-        right.columnconfigure(0, weight=1)
+        # REMOVED: UI-building methods moved to UIBuilder:
+        # - _build_menu
+        # - _build_ui
+        # - _build_top_panel
+        # - _build_middle_panel
+        # - _build_right_panel
+        # NOTE: These are now in src.app.ui.ui_builder.UIBuilder
 
     def _bind_keys(self):
         """Binds keyboard shortcuts to UI functions."""
@@ -529,79 +194,49 @@ class UI(Frame):
         self.root.bind("<o>", lambda e: self.on_open())
 
     # ==========================================================================
-    # SECTION: Functionality
+    # SECTION: Transport Controls
     # ==========================================================================
 
     def on_open(self) -> None:
-        # TODO: IT"S GOT TO BE LIKE THIS
-        # LOAD FILES,
-        # FOR EACH FILE:
-        #      CREATE A SESSION WITH STATE VARIABLES and VIDEO_PROCESSOR
-        #       STORE IT INTO LIST OF SESSIONS
-        # SET FIRST SESSION AS CURRENT SESSION
         """Handles the 'Open' button action, prompting the user for a video file."""
-        _video_paths = filedialog.askopenfilenames(
+        path = filedialog.askopenfilename(
             title="Open MP4",
             filetypes=[("MP4 files", "*.mp4"), ("All files", "*.*")],
             initialdir="/home/rishbh/Videos/"
         )
-
-        if not _video_paths:
+        if not path:
             return
 
+        ok = self.application_interface.open_video(path)
+        if not ok:
+            messagebox.showerror("Error", f"Failed to open: {path}")
+            return
+
+
         # AI-TRYEXCEPT:
-        # Added a more specific try-except block to handle file operations.
-        # The `AttributeError` check is good, but a `FileNotFoundError` or other
-        # file-related exceptions are also plausible.
-
-        self._video_paths = _video_paths
-        # Clear the Listbox before updating
-        self.files_listbox.delete(0, tk.END)
-
-        for path in _video_paths:
-            ok = False
-            try:
-                ok = self.app_manager.add_video_session(path,
-                                                        available_models[0],
-                                                        config={})
-            except AttributeError:
-                messagebox.showerror("Error", "application_interface.open_video(path) not implemented")
-                logger.exception("The open_video method is missing from the VideoProcessor class.")
-                return
-            except FileNotFoundError:
-                messagebox.showerror("Error", f"File not found: {path}")
-                logger.exception(f"File not found: {path}")
-                return
-            except Exception:
-                messagebox.showerror("Error", f"Failed to open video file: {path}")
-                logger.exception("An unexpected error occurred while opening the video.")
-                return
-
-            if not ok:
-                messagebox.showerror("Error", f"Failed to open: {path}")
-                return
-
-            # Insert the path into the Listbox
-            self.files_listbox.insert(tk.END, path)
-
-        self._load_video_metadata(_video_paths[0])
+        # Wrapped the `_get_info` call in a try-except to handle potential
+        # failures in retrieving video metadata.
+        try:
+            info = self._get_info()
+            self.fps = info.get("fps", 30.0) or 30.0
+            self.frame_count = info.get("frame_count", 0) or 0
+            self.status.config(text=f"{path.split('/')[-1]} | {self.frame_count} frames @ {self.fps:.2f} fps")
+        except Exception:
+            logger.exception("Could not retrieve video information.")
+            self.status.config(text=f"{path.split('/')[-1]} | Info not available")
+            self.fps = 30.0
+            self.frame_count = 0
 
         # Show first frame paused
         self.on_stop()
         self._seek_to(0)
-
-        # TODO: extract this listbox updation functionality as a separate method which:
-        #   - resets list box
-        #   - puts paths
-        # for possibly better integration
-
         # AI-TRYEXCEPT:
         # Added try/except for frame fetching, as it's a plausible failure point.
         try:
-            frame = self.get_next_frame()
+            frame = self.application_interface.get_next_processed_frame()
             if frame is not None:
                 self._show_frame(frame)
-                self._update_frame_data_panel()
+                self._update_data_panel()
             else:
                 messagebox.showwarning("Warning", "Could not read first frame.")
                 logger.warning("Could not read the first frame after opening the video.")
@@ -637,10 +272,10 @@ class UI(Frame):
         # Added try/except to handle potential errors during the stop/rewind process.
         try:
             self._seek_to(0)
-            frame = self.get_next_frame()
+            frame = self.application_interface.get_next_processed_frame()
             if frame is not None:
                 self._show_frame(frame)
-                self._update_frame_data_panel()
+                self._update_data_panel()
         except Exception:
             logger.exception("Something went wrong while trying to stop and rewind the video.")
             messagebox.showerror("Error", "Failed to stop video playback and rewind.")
@@ -652,7 +287,11 @@ class UI(Frame):
         # AI-TRYEXCEPT:
         # Added try/except for stepping forward.
         try:
-            self._update_display_and_ui()
+            frame = self.application_interface.get_next_processed_frame()
+            if frame is not None:
+                self._show_frame(frame)
+                self._update_data_panel()
+                self._update_status()
         except Exception:
             logger.exception("An error occurred while stepping forward one frame.")
             messagebox.showerror("Error", "Failed to step forward.")
@@ -668,51 +307,14 @@ class UI(Frame):
                 return
             prev_idx = max(idx - 2, 0)  # -2 because next read advances by 1
             self._seek_to(prev_idx)
-            self._update_display_and_ui()
+            frame = self.application_interface.get_next_processed_frame()
+            if frame is not None:
+                self._show_frame(frame)
+                self._update_data_panel()
+                self._update_status()
         except Exception:
             logger.exception("An error occurred while stepping back one frame.")
             messagebox.showerror("Error", "Failed to step back.")
-
-    def on_session_change(self, event):
-        # TODO: some of this got to be in App MAnager...
-        # Refer to https://gemini.google.com/gem/learning-coach/6691bf39bc0494e6
-        current_video_path = self.app_manager.current_session.video_processor.video_path
-        current_session_config = self._get_video_session_variables()
-
-        index = self.files_listbox.curselection()[0]
-        next_video_path = self.files_listbox.get(index)
-
-        self._video_session_config_vars[current_video_path] = current_session_config
-
-        if self.app_manager.switch_session(next_video_path):
-            self._load_video_metadata(next_video_path)
-            try:
-                video_config = self._video_session_config_vars[next_video_path]
-                self._set_video_session_variables(video_config)
-            except KeyError:
-                pass
-
-            # Show first frame paused
-            self.on_stop() # TODO: Necessary? probably yes
-            self._seek_to(0)
-
-            # AI-TRYEXCEPT:
-            # Added try/except for frame fetching, as it's a plausible failure point.
-            try:
-                self._update_display_and_ui()
-            except Exception:
-                logger.exception("An error occurred while trying to read and display the first frame.")
-                messagebox.showerror("Error", "Failed to load the first frame.")
-
-    def _update_display_and_ui(self):
-        frame = self.get_next_frame()
-        if frame is not None:
-            self._show_frame(frame)
-            self._update_frame_data_panel()
-            self._update_status()
-        else:
-            messagebox.showwarning("Warning", "Could not read first frame.")
-            logger.warning("Could not read the first frame after opening the video.")
 
     # ==========================================================================
     # SECTION: Playback Loop and Frame Handling
@@ -734,13 +336,13 @@ class UI(Frame):
         # Wrapped the core loop logic in a try/except to gracefully handle
         # any unexpected errors during frame processing.
         try:
-            frame = self.get_next_frame()
+            frame = self.application_interface.get_next_processed_frame()
             if frame is None:
                 # Loop or stop at end if your backend doesn’t loop; here we just stop
                 self.on_pause()
                 return
             self._show_frame(frame)
-            self._update_frame_data_panel()
+            self._update_data_panel()
             self._update_status()
             self._schedule_next_frame()
         except Exception:
@@ -751,22 +353,6 @@ class UI(Frame):
     # ==========================================================================
     # SECTION: Video Display and Overlays
     # ==========================================================================
-
-    def _load_video_metadata(self, path):
-        # AI-TRYEXCEPT:
-        # Wrapped the `_get_info` call in a try-except to handle potential
-        # failures in retrieving video metadata.
-        try:
-            info = self._get_info()
-            self.fps = info.get("fps", 30.0) or 30.0
-            self.frame_count = info.get("frame_count", 0) or 0
-            self.status.config(
-                text=f"{path.split('/')[-1]} | {self.frame_count} frames @ {self.fps:.2f} fps")
-        except Exception:
-            logger.exception("Could not retrieve video information.")
-            self.status.config(text=f"{path.split('/')[-1]} | Info not available")
-            self.fps = 30.0
-            self.frame_count = 0
 
     def _show_frame(self, frame_bgr: Any) -> None:
         """Displays a frame on the canvas, resizing it and adding overlays.
@@ -797,9 +383,9 @@ class UI(Frame):
         self.canvas.create_image(0, 0, anchor="nw", image=tk_img)
 
         if self.show_overlays_var.get():
-            self._draw_overlays(scale)
+            self._draw_bounding_boxes(scale)
 
-    def _draw_overlays(self, scale: float) -> None:
+    def _draw_bounding_boxes(self, scale: float) -> None:
         """Draws bounding boxes and labels on the canvas based on frame data.
 
         Args:
@@ -813,7 +399,7 @@ class UI(Frame):
         # Wrapped the data fetching and drawing in a try/except to prevent
         # a single bad data point from crashing the overlay rendering.
         try:
-            rows = self.app_manager.get_current_processor().get_frame_data() or []
+            rows = self.application_interface.get_frame_data() or []
         except AttributeError:
             rows = []
             logger.exception("The get_frame_data method is not implemented on the VideoProcessor.")
@@ -834,37 +420,33 @@ class UI(Frame):
             label = f'#{data_row.get("id", "")}:{data_row.get("label")}/{data_row.get("conf", 1.0):.2f}'
             self.canvas.create_text(x1 + 4, y1 + 12, anchor="nw", fill=color, text=label)
 
-    def _update_frame_data_panel(self) -> None:
+    def _update_data_panel(self) -> None:
         """Updates the Treeview widget with the latest frame data."""
         rows = []
         # AI-TRYEXCEPT:
         # Wrapped the data fetching in a try/except to prevent the UI from
         # crashing if the backend method fails.
         try:
-            rows = self.app_manager.get_current_processor().get_frame_data() or []
+            rows = self.application_interface.get_frame_data() or []
         except AttributeError:
             rows = []
             logger.exception("The get_frame_data method is not implemented on the VideoProcessor.")
         except Exception:
             rows = []
             logger.exception("An unexpected error occurred while updating the data panel.")
-        self.data_panel_tree.delete(*self.data_panel_tree.get_children())
+        self.tree.delete(*self.tree.get_children())
         for det in rows:
             bbox = det.get("bbox")
             if bbox and len(bbox) == 4:
                 bbox_str = f"({bbox[0]:.0f},{bbox[1]:.0f})-({bbox[2]:.0f},{bbox[3]:.0f})"
             else:
                 bbox_str = ""
-            self.data_panel_tree.insert("", "end", values=(
+            self.tree.insert("", "end", values=(
                 det.get("id", ""),
                 det.get("label", ""),
                 f'{det.get("conf", 0.0):.2f}' if "conf" in det else "",
                 bbox_str,
             ))
-
-    # ==========================================================================
-    # SECTION: Helper Methods for VideoProcessor Communication
-    # ==========================================================================
 
     def _update_status(self) -> None:
         """Updates the status label with the current frame information."""
@@ -872,6 +454,10 @@ class UI(Frame):
         if idx is None:
             return
         self.status.config(text=f"frame {idx+1}/{self.frame_count} @ {self.fps:.2f} fps")
+
+    # ==========================================================================
+    # SECTION: Helper Methods for VideoProcessor Communication
+    # ==========================================================================
 
     def _seek_to(self, frame_idx: int) -> None:
         """Seeks the video stream to a specific frame index.
@@ -883,7 +469,7 @@ class UI(Frame):
         # Added a try/except block for the `seek_to` call, as it's an external
         # API call that could fail.
         try:
-            self.app_manager.get_current_processor().seek_to(int(frame_idx))
+            self.application_interface.seek_to(int(frame_idx))
         except AttributeError:
             logger.warning("seek_to not implemented on application_interface")
         except Exception:
@@ -898,7 +484,7 @@ class UI(Frame):
         # AI-TRYEXCEPT:
         # Added try/except for a potentially failing method call.
         try:
-            current_index = self.app_manager.get_current_processor().get_current_index()
+            current_index = self.application_interface.get_current_index()
             # TODO: [A.I.]:
             # The return type of `get_current_index` is not explicitly defined.
             # Assuming it returns a float or int, we need to handle the conversion.
@@ -917,7 +503,7 @@ class UI(Frame):
         # AI-TRYEXCEPT:
         # Added try/except for the `get_info` call.
         try:
-            return dict(self.app_manager.get_current_processor().get_info())
+            return dict(self.application_interface.get_video_info())
         except Exception:
             logger.exception("Something went wrong while getting video info.")
             # Return a safe, default dictionary on failure.
@@ -937,10 +523,10 @@ class UI(Frame):
                 # The logic for `idx-1` is a bit fragile and relies on side effects
                 # of the `get_next_processed_frame` call. This could be simplified.
                 self._seek_to(max(idx - 1, 0))
-                frame = self.get_next_frame()
+                frame = self.application_interface.get_next_processed_frame()
                 if frame is not None:
                     self._show_frame(frame)
-                    self._update_frame_data_panel()
+                    self._update_data_panel()
             except Exception:
                 logger.exception("An error occurred while redrawing the frame.")
 
@@ -955,15 +541,12 @@ class UI(Frame):
         # AI-TRYEXCEPT:
         # Added try/except for the `set_param` call.
         try:
-            self.app_manager.set_param(name, value)
+            self.application_interface.set_param(name, value)
         except AttributeError:
             # This is expected if the method is not implemented.
             pass
         except Exception:
             logger.exception(f"An unexpected error occurred while setting parameter '{name}'.")
-
-    def get_next_frame(self):
-        return self.app_manager.get_current_processor().get_next_processed_frame()
 
     def _on_param_change(self, name: str, value: Any) -> None:
         """Handles parameter changes from UI widgets.
@@ -996,7 +579,7 @@ class UI(Frame):
         # Wrapped the `release` method in a try/except block to ensure the
         # application can still close even if the video processor fails to release.
         try:
-            self.app_manager.get_current_processor().release()
+            self.application_interface.release()
         except Exception as e:
             logger.exception("Error occured while closing")
             pass
@@ -1020,17 +603,3 @@ class UI(Frame):
     def __repr__(self) -> str:
         """Provides a developer-friendly string representation of the object."""
         return "UI"
-
-    def _get_video_session_variables(self) -> Dict:
-        """Correctly gets the values of all Tkinter variables."""
-        result = {}
-        for variable_name in self.tk_var_names:  # Assuming tk_var_names exists
-            tk_var = getattr(self, variable_name)
-            result[variable_name] = tk_var.get()
-        return result
-
-    def _set_video_session_variables(self, config_variables: Dict):
-        """Correctly sets the values of all Tkinter variables."""
-        for variable_name, value in config_variables.items():
-            tk_var = getattr(self, variable_name)
-            tk_var.set(value)
