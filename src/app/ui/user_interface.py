@@ -332,15 +332,11 @@ class UI(Frame):
             messagebox.showerror("Error", "Failed to step back.")
 
     def on_session_change(self, event):
-        # TODO: some of this got to be in App MAnager...
-        # Refer to https://gemini.google.com/gem/learning-coach/6691bf39bc0494e6
-        current_video_path = self.app_manager.current_session.video_processor.video_path
-        current_session_config = self._get_video_session_variables()
+        # A. GET current video path and variables and store them into session
+        self._save_current_session_data()
 
-        index = self.files_listbox.curselection()[0]
-        next_video_path = self.files_listbox.get(index)
-
-        self._video_session_config_vars[current_video_path] = current_session_config
+        # B. GET next video path and toggle session + load variables (if any)
+        next_video_path = self._get_selected_video_path()
 
         if self.app_manager.switch_session(next_video_path):
             self._load_video_metadata(next_video_path)
@@ -348,19 +344,29 @@ class UI(Frame):
                 video_config = self._video_session_config_vars[next_video_path]
                 self._set_video_session_variables(video_config)
             except KeyError:
+                logger.info(f"No video session variables configured for this video yet. Path: {next_video_path}")
                 pass
 
             # Show first frame paused
-            self.on_stop() # TODO: Necessary? probably yes
+            self.on_stop()
             self._seek_to(0)
 
-            # AI-TRYEXCEPT:
-            # Added try/except for frame fetching, as it's a plausible failure point.
             try:
                 self._update_display_and_ui()
             except Exception:
                 logger.exception("An error occurred while trying to read and display the first frame.")
                 messagebox.showerror("Error", "Failed to load the first frame.")
+
+    def _get_selected_video_path(self):
+        index = self.files_listbox.curselection()[0]
+        next_video_path = self.files_listbox.get(index)
+        return next_video_path
+
+    def _save_current_session_data(self):
+        # TODO: Maybe @property decorated is suited for get_current_processor()
+        current_video_path = self.app_manager.get_current_processor().video_path
+        current_session_config = self._get_video_session_variables()
+        self._video_session_config_vars[current_video_path] = current_session_config
 
     def _update_display_and_ui(self):
         frame = self.get_next_frame()
