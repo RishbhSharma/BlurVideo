@@ -63,6 +63,7 @@ class VideoProcessor:
         # to ensure the object is in a clean, defined state.
         self.video_reader: Optional[cv2.VideoCapture] = None
         self.frame_processor: FrameProcessor = FrameProcessor(detection_model_name)
+        self.video_path = None
         self.video_writer: Optional[cv2.VideoWriter] = None
         self.frame_width: int = 0
         self.frame_height: int = 0
@@ -94,6 +95,7 @@ class VideoProcessor:
                 logger.error("Error: Could not open video file.")
                 return False
 
+            self.video_path = path
             self.frame_width = int(self.video_reader.get(cv2.CAP_PROP_FRAME_WIDTH)) or 0
             self.frame_height = int(self.video_reader.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 0
             fps = self.video_reader.get(cv2.CAP_PROP_FPS)
@@ -114,7 +116,7 @@ class VideoProcessor:
             logger.exception("An unexpected error occurred while opening the video.")
             return False
 
-    def get_video_info(self) -> Dict[str, Union[int, float]]:
+    def get_info(self) -> Dict[str, Union[int, float]]:
         """Retrieves video properties (fps, frame count, width, height).
 
         Returns:
@@ -170,11 +172,13 @@ class VideoProcessor:
             if name == 'tracking-enabled':
                 logger.info(f"Enable Tracking set to {bool(value)}.")
                 self.frame_processor.tracking_enabled = bool(value)
-            # TODO: [A.I.]: This part of the logic assumes that if a parameter is not
-            # a 'model' or 'tracking-enabled', it belongs to the frame_processor.
-            # This is a bit of a leaky abstraction. Consider a more explicit
-            # parameter mapping or a separate method for frame_processor params.
-            if hasattr(self.frame_processor, 'set_param'):
+            if name == 'draw-bboxes':
+                self.frame_processor.draw_bboxes = bool(value)
+            if name in ("tracker_decay_rate",
+                        "min_bbox_iou",
+                        "min_tracker_conf",
+                        "max_trackers",
+                        "blur"):
                 self.frame_processor.set_param(name, value)
         except Exception:
             logger.exception(f"set_param failed for {name}={value}")
@@ -276,3 +280,6 @@ class VideoProcessor:
     def __repr__(self) -> str:
         """Provides a developer-friendly string representation of the object."""
         return f"VideoProcessor(file_open={self.video_reader is not None}, fps={self.fps})"
+
+    def get_current_params(self):
+        pass

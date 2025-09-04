@@ -1,6 +1,8 @@
 # src/main.py
 
 from app.ui.user_interface import UI
+from src.app.components.application_manager import ApplicationManager
+
 
 def main():
     """
@@ -8,7 +10,7 @@ def main():
     """
 
     # Instantiate the UserInterface, passing the VideoProcessor to it.
-    ui = UI()
+    ui = UI(ApplicationManager())
 
     # Start the application
     ui.run()
