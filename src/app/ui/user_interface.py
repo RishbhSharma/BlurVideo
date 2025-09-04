@@ -117,7 +117,11 @@ class UI(Frame):
         # ======================================================================
         # SECTION: Tkinter Variables for UI State
         # ======================================================================
+
+        # Playback speed
         self.speed_var = tk.DoubleVar(value=1.0)
+
+        # Target height
         self.target_h_var = tk.IntVar(value=480)
         self.blur_var = tk.DoubleVar(value=1.0)
         self.model_var = tk.StringVar(value=available_models[0])
@@ -212,53 +216,33 @@ class UI(Frame):
     # ==========================================================================
 
     def on_open(self) -> None:
-        # TODO: IT"S GOT TO BE LIKE THIS
-        # LOAD FILES,
-        # FOR EACH FILE:
-        #      CREATE A SESSION WITH STATE VARIABLES and VIDEO_PROCESSOR
-        #       STORE IT INTO LIST OF SESSIONS
-        # SET FIRST SESSION AS CURRENT SESSION
         """Handles the 'Open' button action, prompting the user for a video file."""
-        _video_paths = filedialog.askopenfilenames(
+        self._video_paths = filedialog.askopenfilenames(
             title="Open MP4",
             filetypes=[("MP4 files", "*.mp4"), ("All files", "*.*")],
             initialdir="/home/rishbh/Videos/"
         )
-
-        if not _video_paths:
+        if not self._video_paths:
             return
 
-        self._video_paths = _video_paths
         # Clear the Listbox before updating
+        # Note: If we wish to append videos, we can consider not deleting listbox items
         self.files_listbox.delete(0, tk.END)
 
-        for path in _video_paths:
-            ok = False
+        for path in self._video_paths:
             try:
-                ok = self.app_manager.add_video_session(path,
-                                                        available_models[0],
-                                                        config={})
-            except AttributeError:
-                messagebox.showerror("Error", "application_interface.open_video(path) not implemented")
-                logger.exception("The open_video method is missing from the VideoProcessor class.")
-                return
-            except FileNotFoundError:
-                messagebox.showerror("Error", f"File not found: {path}")
-                logger.exception(f"File not found: {path}")
-                return
+                self.app_manager.add_video_session(path,
+                                                   available_models[0],
+                                                   config={})
             except Exception:
                 messagebox.showerror("Error", f"Failed to open video file: {path}")
                 logger.exception("An unexpected error occurred while opening the video.")
                 return
 
-            if not ok:
-                messagebox.showerror("Error", f"Failed to open: {path}")
-                return
-
             # Insert the path into the Listbox
             self.files_listbox.insert(tk.END, path)
 
-        self._load_video_metadata(_video_paths[0])
+        self._load_video_metadata(self._video_paths[0])
 
         # Show first frame paused
         self.on_stop()

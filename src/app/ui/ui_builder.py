@@ -561,11 +561,17 @@ class UIBuilder:
             row: int,
             col_label: int,
             col_scale: int,
+            col_value: Optional[int] = None,  # New parameter for value label
             command: Optional[Callable[[str], None]] = None,
     ) -> ttk.Scale:
         """
         Create a label, scale, and mirrored value label using the grid manager.
         """
+        # Create and place label
+        label = ttk.Label(parent, text=label_text)
+        label.grid(row=row, column=col_label, sticky="w", padx=4, pady=2)
+
+        # Create and place scale
         scale = ttk.Scale(
             parent,
             from_=from_,
@@ -575,6 +581,12 @@ class UIBuilder:
             command=command,
         )
         scale.grid(row=row, column=col_scale, sticky="ew", padx=4, pady=2)
+
+        # Create and place value label (optional but recommended)
+        if col_value is not None:
+            value_label = ttk.Label(parent, textvariable=variable)
+            value_label.grid(row=row, column=col_value, sticky="e", padx=4, pady=2)
+
         return scale
 
     # --------------------------------------------------------------------------

@@ -21,7 +21,7 @@ of VideoProcessor instances, one for each opened video. This allows the
 application to manage the state and parameters for each video session
 independently.
 """
-
+from tkinter import messagebox
 from typing import Dict, Optional, Any
 from dataclasses import dataclass, field
 
@@ -77,7 +77,12 @@ class ApplicationManager:
             self.current_session.update_config_from_processor()
 
             return True
+        except FileNotFoundError:
+            messagebox.showerror("Error", f"File not found: {video_path}")
+            logger.exception(f"File not found: {video_path}")
+            return False
         except Exception as e:
+            messagebox.showerror(f"Error creating session for {video_path}", str(e))
             logger.error(f"Error creating session for {video_path}: {e}")
             return False
 
