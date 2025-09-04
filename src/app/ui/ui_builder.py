@@ -24,13 +24,13 @@ class UIVars:
     blur_var: tk.DoubleVar
     model_var: tk.StringVar
     track_var: tk.BooleanVar
+    show_trackers_var: tk.BooleanVar
+    show_overlays_var: tk.BooleanVar
     min_detection_conf_var: tk.DoubleVar
     min_bbox_iou_var: tk.DoubleVar
     max_trackers_var: tk.IntVar
     min_tracker_conf_var: tk.DoubleVar
     tracker_decay_rate_var: tk.DoubleVar
-    show_trackers_var: tk.BooleanVar
-    show_overlays_var: tk.BooleanVar
     video_paths_var: tk.StringVar
 
 @dataclass
@@ -47,6 +47,7 @@ class UICallbacks:
     send_param: Callable[[str, Any], None]
     redraw_if_paused: Callable[[], None]
     on_param_change: Callable[[str, Any], None]
+    on_session_change: Callable[[Any], None]
 
 @dataclass
 class UIElements:
@@ -56,6 +57,8 @@ class UIElements:
     canvas: tk.Canvas
     status_label: ttk.Label
     tree: ttk.Treeview
+    bottom_wide_panel: ttk.Labelframe
+    files_listbox: tk.Listbox
 
 #==============================================================================
 # TITLE: UI Builder Class
@@ -171,34 +174,42 @@ class UIBuilder:
         # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
         # TITLE: Bottom Panels (Merged and Right-Bottom)
         # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-        merged_bottom = ttk.LabelFrame(main_frame, text="Merged Bottom Panel")
-        merged_bottom.grid(
-            row=1, column=0, columnspan=2, sticky="nsew", padx=(0, 6)
-        )
+        files_listbox, merged_bottom = self._build_bottom_left_panel(main_frame)
 
-        # TODO: Wire this listbox to the UI via Application Manager
-        # TODO: On a second thought, set params of Video Processor via Application manager
-        listbox = tk.Listbox(
-            merged_bottom,
-            listvariable=self.ui_vars.video_paths_var,
-            height=6,
-        )
-        # Use grid for the Listbox to allow stretching
-        listbox.grid(row=1, column=0, sticky="ew", padx=10, pady=10)
+        self._build_bottom_right_panel(main_frame)
 
-        #listbox.bind("<<ListboxSelect>>", self.callbacks.on_session_change)
-        # Configure the grid to allow the Listbox to stretch
-        merged_bottom.columnconfigure(0, weight=1)  # Allow the Listbox to expand
-        self.root.bottom_wide_panel = merged_bottom
-        self.root.files_listbox = listbox
+        return UIElements(canvas=canvas,
+                          status_label=status_label,
+                          tree=tree,
+                          bottom_wide_panel=merged_bottom,
+                          files_listbox=files_listbox,
+                          )
 
+    def _build_bottom_right_panel(self, main_frame):
         right_bottom = ttk.LabelFrame(main_frame, text="Bottom-Right Panel")
         right_bottom.grid(row=1, column=2, sticky="nsew", padx=(6, 0))
         ttk.Label(
             right_bottom, text="Content for later use."
         ).pack(padx=self.PAD_X, pady=self.PAD_Y)
 
-        return UIElements(canvas=canvas, status_label=status_label, tree=tree)
+    def _build_bottom_left_panel(self, main_frame):
+        merged_bottom = ttk.LabelFrame(main_frame, text="Merged Bottom Panel")
+        merged_bottom.grid(
+            row=1, column=0, columnspan=2, sticky="nsew", padx=(0, 6)
+        )
+        # TODO: Wire this files_listbox to the UI via Application Manager
+        # TODO: On a second thought, set params of Video Processor via Application manager
+        files_listbox = tk.Listbox(
+            merged_bottom,
+            listvariable=self.ui_vars.video_paths_var,
+            height=6,
+        )
+        # Use grid for the Listbox to allow stretching
+        files_listbox.grid(row=1, column=0, sticky="ew", padx=10, pady=10)
+        files_listbox.bind("<<ListboxSelect>>", self.callbacks.on_session_change)
+        # Configure the grid to allow the Listbox to stretch
+        merged_bottom.columnconfigure(0, weight=1)  # Allow the Listbox to expand
+        return files_listbox, merged_bottom
 
     # **************************************************************************
     # TITLE: Private Helpers - Top, Left, Middle, Right Panels
