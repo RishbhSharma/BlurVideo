@@ -10,7 +10,7 @@ def main():
     """
 
     # Instantiate the UserInterface, passing the VideoProcessor to it.
-    ui = UI(ApplicationManager())
+    ui = UI()
 
     # Start the application
     ui.run()

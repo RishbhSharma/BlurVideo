@@ -94,7 +94,7 @@ class UIBuilder:
     # **************************************************************************
     # TITLE: Public API - Menu and Main UI Construction
     # **************************************************************************
-    def build_menu(self) -> None:
+    def build(self) -> None:
         """
         Build and attach the top menubar with standard menus and commands......
         """

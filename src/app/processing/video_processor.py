@@ -22,12 +22,9 @@ import numpy as np
 import logging
 from typing import Any, Dict, Optional, Union, Tuple
 
-from app.utilities.logger import logger
-from app.utilities.config import output_file
-from app.processing.frame_processor import FrameProcessor
-
-# AI-CHANGE: Using standard logging for consistency.
-logger = logging.getLogger(__name__)
+from src.app.utilities.logger import logger
+from src.app.utilities.config import output_file
+from src.app.processing.frame_processor import FrameProcessor
 
 
 # ==============================================================================
